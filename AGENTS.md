@@ -25,7 +25,7 @@ layouts are welcome when they serve the product.
 - The reference stack is React 19, Vite, TypeScript, Tailwind CSS v4, shadcn/ui on Radix, Motion, and Tabler icons. Use it for a new project unless the brief specifies another stack; do not replace an existing project's framework just to use the design system.
 - Copy `tokens/` (tokens.css, fonts.css, fonts/, motion.ts) into the project.
 - Copy `packages/ui/src/theme.css`, `motion.css`, `motion/` and the components you need from `packages/ui/src/components/`. They are complete shadcn/ui components, already restyled and animated. Copy them over the stock shadcn versions; do not re-add stock ones. For chat, tool, code, canvas, or voice UI, also copy `ai.css` and the parts you need from `packages/ui/src/ai/`.
-- Import order in the app stylesheet: `@layer ui-sdk;` first if the project uses ui-sdk, then `@import "tailwindcss";`, then the theme.
+- Import order in the app stylesheet: `@import "@ui-sdk/core/layer.css";` first if the project uses ui-sdk, then `@import "tailwindcss";`, then the theme.
 - Keep light and dark. Dark is its own palette (`.dark` on `<html>`), never an inversion.
 - For a different brand, follow [docs/retheming.md](docs/retheming.md). Change the shared color variables, not component structure, spacing, or animation.
 

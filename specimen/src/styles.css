@@ -1,5 +1,4 @@
-/* ui-sdk adds a little CSS for behavior in this layer. Declared first, so the kit and the app win over it. */
-@layer ui-sdk;
+@import "@ui-sdk/core/layer.css";
 
 @import "tailwindcss";
 @import "@sift-design/ui/theme.css";

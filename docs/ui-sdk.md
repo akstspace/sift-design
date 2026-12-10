@@ -4,7 +4,7 @@ ui-sdk is a library of unstyled React components. Each component handles keyboar
 
 Most kit components are shadcn/ui components on Radix primitives. Three kit components are built on ui-sdk parts: [Meter](../packages/ui/docs/display.md#meter), [Segmented control](../packages/ui/docs/controls.md#segmented-control) and [Timeline](../packages/ui/docs/display.md#timeline). This guide explains when to use ui-sdk and how to style a ui-sdk part so that it matches the kit.
 
-ui-sdk is in beta, and its API can change between releases. Always use the newest release (see [Use the newest version](#use-the-newest-version)). The kit uses `0.1.0-beta.5`, pinned at that exact version.
+ui-sdk is in beta, and its API can change between releases. Always use the newest release (see [Use the newest version](#use-the-newest-version)). The kit uses `0.1.0-beta.24`, pinned at that exact version.
 
 ## Choose the source of a component
 
@@ -25,18 +25,18 @@ Find the newest release first. While ui-sdk is in beta, use the higher of the `l
 npm view @ui-sdk/react dist-tags
 ```
 
-Install both packages at that same exact version with the project's package manager. For example, for `0.1.0-beta.5`:
+Install both packages at that same exact version with the project's package manager. For example, for `0.1.0-beta.24`:
 
 ```bash
-npm install --save-exact @ui-sdk/react@0.1.0-beta.5 @ui-sdk/core@0.1.0-beta.5
+npm install --save-exact @ui-sdk/react@0.1.0-beta.24 @ui-sdk/core@0.1.0-beta.24
 ```
 
 If a release-age policy blocks the install, stop and ask the user. Do not change the policy.
 
-ui-sdk adds a little CSS for behavior, for example to keep a closed popup hidden. It adds this CSS in a cascade layer named `ui-sdk`. Declare that layer on the first line of the app stylesheet, above Tailwind, so the kit and the app always win over it:
+ui-sdk adds a little CSS for behavior, for example to keep a closed popup hidden. It adds this CSS in a cascade layer named `ui-sdk`. Import the behavior stylesheet before Tailwind so its layer stays below the kit and app styles, and server-rendered content gets the behavior rules before hydration:
 
 ```css
-@layer ui-sdk;
+@import "@ui-sdk/core/layer.css";
 
 @import "tailwindcss";
 @import "./theme.css";
