@@ -18,6 +18,8 @@ import {
   InlineCitationQuote,
 } from "@sift-design/ui/ai/inline-citation";
 import { Image } from "@sift-design/ui/ai/image";
+import { Message, MessageContent } from "@sift-design/ui/message";
+import { Bubble, BubbleContent } from "@sift-design/ui/bubble";
 import { SpecimenItem } from "../../frame";
 
 const sources = [
@@ -47,16 +49,33 @@ const sources = [
   },
 ];
 
-function SourceList() {
+function SourcesDemo() {
   return (
-    <Sources>
-      <SourcesTrigger count={sources.length} />
-      <SourcesContent>
-        {sources.map((source) => (
-          <Source key={source.url} href={source.url} title={source.title} />
-        ))}
-      </SourcesContent>
-    </Sources>
+    <div className="flex w-full flex-col gap-4">
+      <Message align="end">
+        <MessageContent>
+          <Bubble align="end" variant="muted">
+            <BubbleContent>How do I keep the potted lavender alive through winter?</BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </Message>
+      <Message>
+        <MessageContent className="gap-3">
+          <p className="leading-relaxed">
+            Keep the pots under cover on the raised herb bench, clear of wet ground. Water only when the top of the mix
+            is dry, and open the cold frame on mild days to let moisture out.
+          </p>
+          <Sources defaultOpen>
+            <SourcesTrigger count={sources.length} />
+            <SourcesContent>
+              {sources.map((source) => (
+                <Source key={source.url} href={source.url} title={source.title} />
+              ))}
+            </SourcesContent>
+          </Sources>
+        </MessageContent>
+      </Message>
+    </div>
   );
 }
 
@@ -67,7 +86,7 @@ function Citation({ number, entries }: { number: number; entries: typeof sources
       <InlineCitationCardBody>
         <InlineCitationCarousel>
           <InlineCitationCarouselHeader>
-            <span className="pl-2 text-[12px] text-muted-foreground">Care references</span>
+            <span className="text-[12px] text-muted-foreground">Care references</span>
             <InlineCitationCarouselIndex />
             <InlineCitationCarouselPrev />
             <InlineCitationCarouselNext />
@@ -83,6 +102,48 @@ function Citation({ number, entries }: { number: number; entries: typeof sources
         </InlineCitationCarousel>
       </InlineCitationCardBody>
     </InlineCitationCard>
+  );
+}
+
+/** The shadcn form: the hostname on a small button, and a short card with the page. */
+function HostCitation({ source }: { source: (typeof sources)[number] }) {
+  return (
+    <InlineCitationCard>
+      <InlineCitationCardTrigger sources={[source.url]} />
+      <InlineCitationCardBody className="w-72 p-4">
+        <InlineCitationSource title={source.title} url={source.url} description={source.description} />
+      </InlineCitationCardBody>
+    </InlineCitationCard>
+  );
+}
+
+function CitationDemo() {
+  return (
+    <div className="flex w-full max-w-[640px] flex-col gap-4">
+      <div className="flex flex-col gap-3 text-[14px] leading-7">
+        <p>
+          <InlineCitation>
+            <InlineCitationText>
+              Keep potted lavender under cover, with good drainage and space between the pots.
+            </InlineCitationText>
+            <Citation number={1} entries={[sources[0], sources[3]]} />
+          </InlineCitation>{" "}
+          <InlineCitation>
+            <InlineCitationText>Water sparingly, and only when the top of the mix has dried.</InlineCitationText>
+            <Citation number={2} entries={[sources[2], sources[1]]} />
+          </InlineCitation>
+        </p>
+        <p>
+          <InlineCitation>
+            <InlineCitationText>Open the cold frame on mild days so damp air can escape.</InlineCitationText>
+            <HostCitation source={sources[1]} />
+          </InlineCitation>
+        </p>
+      </div>
+      <p className="text-[12px] text-muted-foreground">
+        Hover or focus a citation to preview it. Tap or press Enter to keep it open, and Escape to close it.
+      </p>
+    </div>
   );
 }
 
@@ -148,35 +209,15 @@ export default function SourcesExamples() {
     <>
       <SpecimenItem
         name="Sources"
-        note="Show the references behind an answer. The list opens with a measured disclosure."
+        note="List the pages behind an answer. The list opens on the Trace collapsible, on the smooth spring, and closes on a shorter one."
       >
-        <div className="w-full space-y-2">
-          <p className="text-[13px] leading-relaxed">Winter care notes for the Fernbrook herb bench.</p>
-          <SourceList />
-        </div>
+        <SourcesDemo />
       </SpecimenItem>
       <SpecimenItem
         name="Inline citation"
-        note="Check a reference without leaving the answer. Focus or tap a citation to open its source cards."
+        note="Check a source without leaving the sentence. The card grows from its citation on hover, focus or tap."
       >
-        <div className="w-full max-w-[680px] space-y-4">
-          <p className="text-[14px] leading-8">
-            <InlineCitation>
-              <InlineCitationText>
-                Keep potted lavender under cover, with good drainage and space between plants.
-              </InlineCitationText>
-              <Citation number={1} entries={sources.slice(0, 3)} />
-            </InlineCitation>{" "}
-            <InlineCitation>
-              <InlineCitationText>Water sparingly in winter, and open the cold frame on mild days.</InlineCitationText>
-              <Citation number={2} entries={[sources[1], sources[2]]} />
-            </InlineCitation>
-          </p>
-          <SourceList />
-          <p className="text-[12px] text-muted-foreground">
-            Use the arrow buttons to compare sources. Press Escape to close.
-          </p>
-        </div>
+        <CitationDemo />
       </SpecimenItem>
       <SpecimenItem
         name="Image"

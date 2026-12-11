@@ -1,16 +1,24 @@
 @import "streamdown/styles.css";
 
-/* A quiet action reveal. Touch and keyboard users always retain access. */
-[data-slot="ai-message-actions"] {
-  opacity: 1;
-  transition: opacity var(--dur-quick) linear;
+/* The person's message is a chat pill: fully round on one line, a 20px radius once it wraps (see "Chat pills"). */
+[data-slot="ai-message"][data-from="user"] [data-slot="bubble-content"] {
+  border-radius: 20px;
+  padding: 8px 16px;
+  font-size: 14px;
+  line-height: 1.5;
 }
+
+/* Actions stay quiet until the reader reaches for them: hover, keyboard focus or an open tooltip.
+   Touch screens have no hover, so the actions stay visible there and work with one tap. */
 @media (hover: hover) and (pointer: fine) {
   [data-slot="ai-message"] [data-slot="ai-message-actions"] {
-    opacity: 0.85;
+    opacity: 0;
+    transition: opacity var(--dur-instant) var(--ease-leave);
   }
-  [data-slot="ai-message"]:is(:hover, :focus-within) [data-slot="ai-message-actions"] {
+  [data-slot="ai-message"]:is(:hover, :focus-within) [data-slot="ai-message-actions"],
+  [data-slot="ai-message-actions"]:has([data-state="delayed-open"], [data-state="instant-open"]) {
     opacity: 1;
+    transition: opacity var(--dur-quick) linear;
   }
 }
 
@@ -65,7 +73,7 @@
   outline-offset: 3px;
   border-radius: var(--radius-sm);
 }
-.ai-message-response code {
+.ai-message-response :not(pre) > code {
   font-family: var(--font-code);
   font-size: 12px;
   background: var(--tint);
@@ -98,7 +106,8 @@
 .ai-message-response [data-streamdown="code-block-header"] > span {
   margin-inline-start: 0;
 }
-.ai-message-response pre {
+/* A native pre appears only when a plugin or controls replace the kit code block. */
+.ai-message-response pre:not([data-slot="code-block-content"]) {
   max-width: 100%;
   margin: 20px 0;
   padding: 16px;
@@ -113,24 +122,12 @@
   margin: 0;
   border-radius: 0;
 }
-.ai-message-response pre code {
-  padding: 0;
-  background: transparent;
-}
+/* Fenced code renders the kit code block, which owns its look. The reply only sets its rhythm and height. */
 .ai-message-response .ai-message-code {
   margin: 20px 0;
-  background: var(--subtle);
 }
-.ai-message-response .ai-message-code .ai-code-scroll {
+.ai-message-response .ai-message-code [data-slot="code-block-content"] {
   max-height: var(--message-code-max-height, 400px);
-}
-.ai-message-response .ai-message-code pre {
-  margin: 0;
-  border-radius: 0;
-}
-.ai-message-response .ai-message-code [data-slot="code-block-header"] {
-  min-height: 32px;
-  padding: 8px 14px;
 }
 .ai-message-response blockquote {
   border-inline-start: 1px solid var(--control-line);
@@ -193,43 +190,9 @@
   margin-bottom: 0;
 }
 
-/* The gradient conveys active work, not decoration. Mount only during an active task. */
-.ai-shimmer {
-  background-image: linear-gradient(
-    90deg,
-    var(--muted) calc(50% - var(--shimmer-spread)),
-    var(--ink) 50%,
-    var(--muted) calc(50% + var(--shimmer-spread))
-  );
-  background-size: 250% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  animation: ai-text-shimmer var(--shimmer-duration) linear infinite;
-}
-@keyframes ai-text-shimmer {
-  from {
-    background-position: 100% center;
-  }
-  to {
-    background-position: 0% center;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .ai-shimmer {
-    animation: none;
-    background: none;
-    color: var(--muted);
-  }
   .ai-message-response [data-sd-animate],
   .ai-message-response [data-sd-animate-marker]::marker {
     animation: none;
-  }
-}
-@media (forced-colors: active) {
-  .ai-shimmer {
-    animation: none;
-    background: none;
-    color: CanvasText;
   }
 }

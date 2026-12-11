@@ -297,6 +297,82 @@ function BookingForm({ onBook }: { onBook: (booking: Booking) => Promise<void> }
 }
 ```
 
+## Questionnaire
+
+**When:** ask one or more questions, one at a time, before work continues. Use it when an agent needs a choice, several choices, a written answer or a skip. Use Form when the person should see and edit every field at once.
+
+**Structure:** `Questionnaire` (a `form`) → `QuestionnaireProgress`, one `QuestionnaireItem` per question, and `QuestionnaireActions`. An item (a `fieldset`) holds `QuestionnaireTitle` (its `legend`), an optional `QuestionnaireDescription`, `QuestionnaireChoices` → `QuestionnaireChoice` (with an optional `QuestionnaireChoiceDescription`) and an optional `QuestionnaireInput`, then `QuestionnaireError`. `QuestionnaireActions` holds `QuestionnairePrevious`, `QuestionnaireSkip`, `QuestionnaireNext` and `QuestionnaireSubmit`. It is built on the headless `@shadcn/react/questionnaire` primitive, so install `@shadcn/react` before you copy it. To compose it with Card or Dialog, render the title and description through `render={<CardTitle />}` or `render={<DialogTitle />}`, and label the item with `aria-labelledby`.
+
+**Look:** a choice is a 40px row with an 8px radius, a `--control-line` border and a 16px mark: a circle for one answer, a 4px square for several. A selected row gets an accent border and a light accent wash, and its mark fills with the accent and shows a check. Rows sit 8px apart. The freeform input matches the rows. The title is 14px semibold, the description 13px muted. Progress shows `2 of 4` in 12px mono with tabular figures. Navigation uses the kit buttons at 32px: an outline Previous on the left, an outline Skip and a filled Next or Submit on the right. With `shortcuts`, each row shows its key in a small mono key cap.
+
+**Props:** the primitive props. On the root: `items` (question definitions with `name`, `required`, `disabled` and `choices`), `defaultItem`, `item` and `onItemChange` for controlled navigation, `shortcuts` (`"letters"` or `"numbers"`), `onSubmit` and `onReset`. Give `items` the `choices` too, or the shortcuts have no keys. On an item: `name`, `required`, `multiple`, `disabled` (a conditional question that does not apply), `invalid` and `onStatusChange`. On a choice: `value`, `checked`, `defaultChecked`, `disabled` and `onChange`. `QuestionnaireInput` takes the input props and `type`. `QuestionnaireError` shows its own text or the default message. The four navigation parts also take the kit Button `size` and `variant`. Parts with a `render` prop can render another element, and `QuestionnaireProgress` passes its state (`current`, `total`, `first`, `last`) to a `render` function for a custom indicator.
+
+**Motion:** the primitive keeps every question mounted and hides the inactive ones. When the question changes, the new one slides in 12px from the side it comes from on **spring.smooth** (538ms CSS curve, no overshoot). It fades in over **140ms** after a **60ms** delay, so the two questions do not read as one. The old question stays on screen for its exit: it is pinned over the slot, moves 8px the other way on **spring.exit** (335ms curve) and fades out over **80ms** on `--ease-leave`. The slot height moves from the old question to the new one, so the actions below never jump: taller on the smooth spring, shorter on the exit spring. A validation message moves the slot the same way while it drops in 4px on **spring.snappy**. Every part is a CSS transition, so Next and then Previous during the motion turns both questions around from where they are. A selected mark fills over 140ms while its check scales from 0.55 and draws in on spring.snappy, as in the kit checkbox. Navigation buttons that appear after the first move fade in over 140ms. Nothing moves on first load.
+
+**Reduced motion:** the old question goes at once and the new one fades in over 140ms. There is no travel, no height motion and no scale. The slot changes height at once, so a fading old question would overlap the actions. The check appears with a fade.
+
+**Accessibility:** each question is a `fieldset` named by its `legend`. The description and an active error are linked to the item. Invalid items and their answers set `aria-invalid`, and the error is an alert. Choices are native radio buttons or checkboxes with one tab stop per group. After Next or Previous, focus moves to the new question, so a screen reader reads its title. From there, the arrow keys move to the answers. Enter on an answer goes on, and Command or Control with Enter goes on from anywhere. Outside a text field or radio group, the left and right arrow keys move between questions. Inactive questions and actions are hidden and inert. Progress is a named progress bar: it shows `2 of 4` and reads "Question 2 of 4". Answers stay when the person goes back. Give `QuestionnaireInput` a name with a visible label or `aria-label`. A placeholder is not a label.
+
+**Changes from upstream:**
+
+- Options are kit choice rows: 8px radius, `--control-line` border, an accent border and wash, and an accent mark with a check.
+- Progress shows the short `2 of 4` in mono. The full text stays for screen readers.
+- Questions change with a direction-aware slide and fade, a shorter exit and a moving slot height. Upstream has no exit and the actions jump.
+- A validation message does not mark every row red. It shows once, below the answers.
+- Navigation buttons use the kit button sizes and press feedback. Upstream raises them to 44px on small screens.
+
+```tsx
+import {
+  Questionnaire,
+  QuestionnaireActions,
+  QuestionnaireChoice,
+  QuestionnaireChoices,
+  QuestionnaireDescription,
+  QuestionnaireError,
+  QuestionnaireInput,
+  QuestionnaireItem,
+  QuestionnaireNext,
+  QuestionnairePrevious,
+  QuestionnaireProgress,
+  QuestionnaireSkip,
+  QuestionnaireSubmit,
+  QuestionnaireTitle,
+} from "@sift-design/ui/questionnaire";
+
+const items = [
+  { name: "size", required: true, choices: [{ value: "9 cm" }, { value: "12 cm" }] },
+  { name: "note" },
+];
+
+<Questionnaire items={items} defaultItem="size" shortcuts="numbers" onSubmit={sendAnswers}>
+  <QuestionnaireProgress />
+  <QuestionnaireItem name="size" required>
+    <QuestionnaireTitle>Which pot size should I reorder?</QuestionnaireTitle>
+    <QuestionnaireChoices>
+      <QuestionnaireChoice value="9 cm">9 cm</QuestionnaireChoice>
+      <QuestionnaireChoice value="12 cm">12 cm</QuestionnaireChoice>
+    </QuestionnaireChoices>
+    <QuestionnaireError />
+  </QuestionnaireItem>
+  <QuestionnaireItem name="note">
+    <QuestionnaireTitle>Anything to tell the supplier?</QuestionnaireTitle>
+    <QuestionnaireDescription>Optional. Skip this if there is nothing to add.</QuestionnaireDescription>
+    <QuestionnaireChoices>
+      <QuestionnaireInput aria-label="Note for the supplier" />
+    </QuestionnaireChoices>
+    <QuestionnaireError />
+  </QuestionnaireItem>
+  <QuestionnaireActions>
+    <QuestionnairePrevious />
+    <QuestionnaireSkip />
+    <QuestionnaireNext />
+    <QuestionnaireSubmit>Send answers</QuestionnaireSubmit>
+  </QuestionnaireActions>
+</Questionnaire>;
+```
+
+Upstream reference: [shadcn/ui Questionnaire](https://ui.shadcn.com/docs/components/radix/questionnaire).
+
 ## Calendar
 
 Use for date and date-range selection. Retains DayPicker’s single/multiple/range modes, controlled month/selection, dropdown captions, disabled dates, locale and custom components. Navigation `buttonVariant` defaults `ghost`; cells 32px. **Motion:** month animation is on by default (`animate={false}` opts out): incoming month **538ms `--spring-smooth`**, **±14px → 0** and separate **140ms linear** fade; outgoing month **335ms `--spring-exit`**, **0 → ∓14px** without overshoot and a separate **80ms** leave fade. Both reading directions mirror travel. Caption enters **140ms linear** and exits with an **80ms** leave fade. Reduced motion uses only those **140ms in / 80ms out** fades. DayPicker manages keyboard navigation and focus across months. Use local civil dates, not UTC parsing that shifts a day; label the calendar and surface its chosen date in nearby text.

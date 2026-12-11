@@ -1,4 +1,14 @@
-import { Button } from "@sift-design/ui/button";
+import {
+  Attachment as KitAttachment,
+  AttachmentAction as KitAttachmentAction,
+  AttachmentActions as KitAttachmentActions,
+  AttachmentContent as KitAttachmentContent,
+  AttachmentDescription as KitAttachmentDescription,
+  AttachmentMedia as KitAttachmentMedia,
+  AttachmentTitle as KitAttachmentTitle,
+} from "@sift-design/ui/attachment";
+import type { Button } from "@sift-design/ui/button";
+import { useInsideDisclosure } from "@sift-design/ui/collapsible";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@sift-design/ui/hover-card";
 import { cn } from "cn";
 import type { FileUIPart, SourceDocumentUIPart } from "ai";
@@ -11,14 +21,27 @@ import {
   IconVideo as VideoIcon,
   IconX as XIcon,
 } from "@tabler/icons-react";
-import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps } from "motion/react";
-import { arrivalMotion, duration, reflowTransition, spring } from "@sift-design/tokens/motion";
-import { createContext, useCallback, useContext, useMemo } from "react";
+import { AnimatePresence, type HTMLMotionProps, motion, useReducedMotion } from "motion/react";
+import { arrivalMotion, duration, leave, reflowTransition } from "@sift-design/tokens/motion";
+import {
+  type ComponentProps,
+  type HTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 // ============================================================================
 // Types
 // ============================================================================
+
+const MotionAttachment = motion.create(KitAttachment);
 
 export type AttachmentData = (FileUIPart & { id: string }) | (SourceDocumentUIPart & { id: string });
 
@@ -71,13 +94,6 @@ export const getAttachmentLabel = (data: AttachmentData): string => {
   return data.filename || (category === "image" ? "Image" : "Attachment");
 };
 
-const renderAttachmentImage = (url: string, filename: string | undefined, isGrid: boolean) =>
-  isGrid ? (
-    <img alt={filename || "Image"} className="size-full object-cover" height={96} src={url} width={96} />
-  ) : (
-    <img alt={filename || "Image"} className="size-full rounded object-cover" height={20} src={url} width={20} />
-  );
-
 // ============================================================================
 // Contexts
 // ============================================================================
@@ -111,6 +127,36 @@ export const useAttachmentContext = () => {
   return ctx;
 };
 
+/**
+ * The container springs to its content's height, so the content below glides when a file wraps
+ * onto a new row or the last one leaves. It uses reflowTransition, like the items. Inside a kit
+ * disclosure the disclosure already moves the space, so this stays still.
+ */
+function useFrameHeight(reduced: boolean) {
+  const content = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | "auto">("auto");
+  const measured = useRef(false);
+  useLayoutEffect(() => {
+    const node = content.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() => setHeight(node.offsetHeight));
+    observer.observe(node, { box: "border-box" });
+    return () => observer.disconnect();
+  }, []);
+  // The first measurement only replaces "auto"; it does not animate.
+  const first = !measured.current;
+  useEffect(() => {
+    if (height !== "auto") measured.current = true;
+  }, [height]);
+  return {
+    content,
+    // The frame moves on the same spring as the items inside it, in both directions, so a
+    // row that closes a gap is never clipped by a frame that shrinks faster.
+    transition: first ? { duration: 0 } : reflowTransition(reduced),
+    height,
+  };
+}
+
 // ============================================================================
 // Attachments - Container
 // ============================================================================
@@ -119,24 +165,42 @@ export type AttachmentsProps = HTMLAttributes<HTMLDivElement> & {
   variant?: AttachmentVariant;
 };
 
-export const Attachments = ({ variant = "grid", className, children, ...props }: AttachmentsProps) => {
+/**
+ * A wrapping row (grid, inline) or a column (list) of kit Attachments. New items arrive on
+ * `arrivalMotion`, removed items leave on the shorter exit, and the rest close the gap with
+ * `reflowTransition`.
+ */
+export const Attachments = ({ variant = "grid", className, children, style, ...props }: AttachmentsProps) => {
   const contextValue = useMemo(() => ({ variant }), [variant]);
+  const reduced = !!useReducedMotion();
+  const nested = useInsideDisclosure();
+  const frame = useFrameHeight(reduced);
 
   return (
     <AttachmentsContext.Provider value={contextValue}>
-      <div
+      <motion.div
         data-slot="ai-attachments"
         data-variant={variant}
-        className={cn(
-          "ai-attachments flex max-w-full items-start",
-          variant === "list" ? "flex-col gap-2" : "flex-wrap gap-2",
-          variant === "list" && "w-full",
-          className,
-        )}
-        {...props}
+        className="ai-attachments-frame w-full min-w-0"
+        initial={false}
+        animate={nested ? undefined : { height: frame.height }}
+        transition={frame.transition}
+        style={style}
+        {...(props as HTMLMotionProps<"div">)}
       >
-        <AnimatePresence initial={false}>{children}</AnimatePresence>
-      </div>
+        <div
+          ref={frame.content}
+          className={cn(
+            "ai-attachments relative flex max-w-full min-w-0",
+            variant === "list" ? "w-full flex-col gap-2" : "flex-wrap items-start gap-2",
+            className,
+          )}
+        >
+          <AnimatePresence initial={false} mode="popLayout">
+            {children}
+          </AnimatePresence>
+        </div>
+      </motion.div>
     </AttachmentsContext.Provider>
   );
 };
@@ -150,6 +214,7 @@ export type AttachmentProps = HTMLAttributes<HTMLDivElement> & {
   onRemove?: () => void;
 };
 
+/** One file or source, rendered as a kit Attachment: vertical in a grid, a pill inline, a row in a list. */
 export const Attachment = ({ data, onRemove, className, children, ...props }: AttachmentProps) => {
   const { variant } = useAttachmentsContext();
   const reduced = !!useReducedMotion();
@@ -163,32 +228,28 @@ export const Attachment = ({ data, onRemove, className, children, ...props }: At
 
   return (
     <AttachmentContext.Provider value={contextValue}>
-      <motion.div
-        data-slot="ai-attachment"
+      <MotionAttachment
+        orientation={variant === "grid" ? "vertical" : "horizontal"}
+        size={variant === "inline" ? "xs" : "default"}
         data-variant={variant}
+        data-media={mediaCategory}
+        role="group"
         aria-label={getAttachmentLabel(data)}
         className={cn(
-          "ai-attachment group relative min-w-0 max-w-full rounded-xl border bg-card text-[13px] focus-within:ring-2 focus-within:ring-ring",
-          variant === "grid" && "w-32 overflow-hidden",
-          variant === "inline" && "flex h-8 items-center gap-1.5 rounded-full py-1 pl-1.5 pr-1",
-          variant === "list" && "flex w-full items-center gap-3 p-2.5",
+          "ai-attachment",
+          variant === "inline" && "h-8 min-w-0 gap-1.5 pr-1",
+          variant === "list" && "w-full min-w-0",
           className,
         )}
         {...(props as HTMLMotionProps<"div">)}
         layout={reduced ? false : "position"}
         initial={arrival.initial}
         animate={arrival.animate}
-        exit={{
-          opacity: 0,
-          scale: reduced ? 1 : 0.98,
-          transition: reduced
-            ? { duration: duration.instant }
-            : { ...spring.exit, opacity: { duration: duration.instant } },
-        }}
+        exit={arrival.exit}
         transition={{ layout: reflowTransition(reduced) }}
       >
         {children}
-      </motion.div>
+      </MotionAttachment>
     </AttachmentContext.Provider>
   );
 };
@@ -204,36 +265,35 @@ export type AttachmentPreviewProps = HTMLAttributes<HTMLDivElement> & {
 export const AttachmentPreview = ({ fallbackIcon, className, ...props }: AttachmentPreviewProps) => {
   const { data, mediaCategory, variant } = useAttachmentContext();
 
-  const iconSize = variant === "inline" ? "size-3" : "size-4";
-
-  const renderIcon = (Icon: typeof ImageIcon) => <Icon aria-hidden className={cn(iconSize, "text-muted-foreground")} />;
-
   const renderContent = () => {
     if (mediaCategory === "image" && data.type === "file" && data.url) {
-      return renderAttachmentImage(data.url, data.filename, variant === "grid");
+      return (
+        <img
+          alt={data.filename || "Image"}
+          className="size-full object-cover"
+          height={variant === "grid" ? 96 : 40}
+          src={data.url}
+          width={variant === "grid" ? 96 : 40}
+        />
+      );
     }
 
     if (mediaCategory === "video" && data.type === "file" && data.url) {
-      return <video className="size-full object-cover" muted src={data.url} />;
+      return <video aria-hidden className="size-full object-cover" muted src={data.url} />;
     }
 
     const Icon = mediaCategoryIcons[mediaCategory];
-    return fallbackIcon ?? renderIcon(Icon);
+    return fallbackIcon ?? <Icon aria-hidden className="text-muted-foreground" />;
   };
 
   return (
-    <div
-      className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden",
-        variant === "grid" && "h-24 w-full bg-subtle",
-        variant === "inline" && "size-5 rounded-full bg-tint",
-        variant === "list" && "size-10 rounded-lg bg-subtle",
-        className,
-      )}
+    <KitAttachmentMedia
+      variant={mediaCategory === "image" || mediaCategory === "video" ? "image" : "icon"}
+      className={cn(variant === "inline" && "size-6 w-6! rounded-full!", className)}
       {...props}
     >
       {renderContent()}
-    </div>
+    </KitAttachmentMedia>
   );
 };
 
@@ -250,12 +310,14 @@ export const AttachmentInfo = ({ showMediaType = false, className, ...props }: A
   const label = getAttachmentLabel(data);
 
   return (
-    <div className={cn("min-w-0 flex-1", variant === "grid" && "border-t px-2.5 py-2", className)} {...props}>
-      <span className="block truncate">{label}</span>
+    <KitAttachmentContent className={cn(variant === "inline" && "pr-0.5", className)} {...props}>
+      <KitAttachmentTitle className={cn(variant === "inline" ? "text-[13px] font-normal" : "text-[13px]")}>
+        {label}
+      </KitAttachmentTitle>
       {showMediaType && data.mediaType && (
-        <span className="block truncate font-mono text-[12px] text-muted-foreground">{data.mediaType}</span>
+        <KitAttachmentDescription className="text-[12px]">{data.mediaType}</KitAttachmentDescription>
       )}
-    </div>
+    </KitAttachmentContent>
   );
 };
 
@@ -267,39 +329,41 @@ export type AttachmentRemoveProps = ComponentProps<typeof Button> & {
   label?: string;
 };
 
-export const AttachmentRemove = ({ label = "Remove", className, children, ...props }: AttachmentRemoveProps) => {
+/** The kit attachment action: a ghost icon button that removes the file. It is always visible. */
+export const AttachmentRemove = ({
+  label = "Remove",
+  className,
+  children,
+  onClick,
+  ...props
+}: AttachmentRemoveProps) => {
   const { onRemove, variant } = useAttachmentContext();
-
-  const handleClick = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation();
-      onRemove?.();
-    },
-    [onRemove],
-  );
 
   if (!onRemove) {
     return null;
   }
 
   return (
-    <Button
-      aria-label={label}
-      className={cn(
-        "ai-attachment-remove shrink-0 text-muted-foreground hover:text-foreground",
-        variant === "grid" && "absolute right-1.5 top-1.5 size-7 min-h-7 min-w-7 rounded-full border bg-card p-0 [&>svg]:size-3.5",
-        variant === "inline" && "size-6 rounded-full p-0 [&>svg]:size-3.5",
-        variant === "list" && "size-8 rounded-lg p-0 [&>svg]:size-4",
-        className,
-      )}
-      onClick={handleClick}
-      type="button"
-      variant="ghost"
-      {...props}
-    >
-      {children ?? <XIcon aria-hidden />}
-      <span className="sr-only">{label}</span>
-    </Button>
+    <KitAttachmentActions>
+      <KitAttachmentAction
+        aria-label={label}
+        className={cn(
+          "ai-attachment-remove text-muted-foreground hover:text-foreground",
+          variant === "grid" && "rounded-full border bg-card hover:bg-card",
+          variant === "inline" && "size-[24px] rounded-full",
+          className,
+        )}
+        onClick={(event: MouseEvent<HTMLButtonElement>) => {
+          event.stopPropagation();
+          onClick?.(event);
+          if (!event.defaultPrevented) onRemove();
+        }}
+        type="button"
+        {...props}
+      >
+        {children ?? <XIcon aria-hidden />}
+      </KitAttachmentAction>
+    </KitAttachmentActions>
   );
 };
 
@@ -326,7 +390,7 @@ export const AttachmentHoverCardContent = ({
 }: AttachmentHoverCardContentProps) => (
   <HoverCardContent
     align={align}
-    className={cn("max-w-[calc(100vw-2rem)] w-auto p-3 text-[13px]", className)}
+    className={cn("w-auto max-w-[calc(100vw-2rem)] p-3 text-[13px]", className)}
     {...props}
   />
 );
@@ -337,14 +401,25 @@ export const AttachmentHoverCardContent = ({
 
 export type AttachmentEmptyProps = HTMLAttributes<HTMLDivElement>;
 
-export const AttachmentEmpty = ({ className, children, ...props }: AttachmentEmptyProps) => (
-  <div
-    className={cn(
-      "w-full rounded-xl border border-dashed p-5 text-center text-[13px] text-muted-foreground",
-      className,
-    )}
-    {...props}
-  >
-    {children ?? "No attachments"}
-  </div>
-);
+/**
+ * A calm sentence in a dashed frame, the kit idle attachment line. It fades in and out. When the
+ * last files leave, it waits for their 0.12s exit fade, so the two do not overlap.
+ */
+export const AttachmentEmpty = ({ className, children, ...props }: AttachmentEmptyProps) => {
+  const reduced = useReducedMotion();
+  return (
+    <motion.div
+      data-slot="ai-attachments-empty"
+      className={cn(
+        "w-full rounded-lg border border-dashed px-4 py-5 text-center text-[13px] text-muted-foreground",
+        className,
+      )}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1, transition: { duration: duration.quick, ease: "linear", delay: reduced ? 0.06 : 0.1 } }}
+      exit={{ opacity: 0, transition: { duration: duration.instant, ease: leave } }}
+      {...(props as HTMLMotionProps<"div">)}
+    >
+      {children ?? "No attachments"}
+    </motion.div>
+  );
+};

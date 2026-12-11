@@ -1,26 +1,16 @@
-[data-slot="sources-trigger"] > svg {
-  transition: transform var(--spring-smooth-duration) var(--spring-smooth);
-}
-[data-slot="sources-trigger"][data-state="open"] > svg {
-  transform: rotate(180deg);
-}
+/* Sources open on the Trace collapsible (kit Collapsible height, trace.css chevron).
+   Citation cards use the kit hover card motion from overlays.css: they grow from
+   their trigger on spring.snappy and leave on spring.exit. This file adds the
+   cited-text tint and the cross-fade between sources in a citation card. */
 .ai-citation-text {
   box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
   transition: background-color var(--dur-quick) linear;
 }
-.ai-citation-trigger {
-  transition: background-color var(--dur-quick) linear;
-  background: var(--tint);
-  color: var(--ink);
-}
-.ai-citation-trigger[aria-expanded="true"] {
-  background: var(--subtle);
-}
-.ai-citation-card[data-state="open"] {
-  animation: ai-source-fade var(--dur-quick) linear;
-}
-.ai-citation-card[data-state="closed"] {
-  animation: ai-source-fade var(--dur-instant) var(--ease-leave) reverse;
+/* A word joiner, with the no-wrap root, keeps a citation on the line of the word before it. */
+[data-slot="inline-citation"] > .ai-citation-text::after {
+  content: "\2060";
+  white-space: nowrap;
 }
 /* Keep the kit carousel's measured slide geometry. Only its visual movement changes. */
 .ai-citation-track {
@@ -51,9 +41,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-slot="sources-trigger"] > svg {
-    transition: none;
-  }
   .ai-citation-slide {
     transition-duration: var(--dur-instant);
   }

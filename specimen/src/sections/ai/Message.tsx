@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { duration, leave, spring } from "@sift-design/tokens/motion";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@sift-design/ui/button";
+import { MessageHeader } from "@sift-design/ui/message";
+import { Marker, MarkerContent, MarkerIcon } from "@sift-design/ui/marker";
+import { Spinner } from "@sift-design/ui/spinner";
 import {
   Message,
   MessageAction,
@@ -18,10 +19,12 @@ import {
   MessageResponse,
   MessageToolbar,
 } from "@sift-design/ui/ai/message";
+import { CopyStateIcon } from "@sift-design/ui/ai/copy-icon";
 import { Shimmer } from "@sift-design/ui/ai/shimmer";
-import { IconCheck, IconCopy, IconPlayerStop, IconRefresh, IconThumbUp } from "@tabler/icons-react";
+import { IconCheck, IconCircleX, IconRefresh, IconThumbDown, IconThumbUp } from "@tabler/icons-react";
 import { SpecimenItem } from "../../frame";
 
+const question = "What should we check in the propagation house today?";
 const answers = [
   `### Start with the misting nozzles
 
@@ -36,7 +39,7 @@ The propagation house reached **31°C at 14:10**. The vents were closed. Check v
 | Propagation house | Check misting nozzles | John Smith |
 | Bench 4 | Inspect pepper starts | Jane Doe |
 
-Use \`probe-3\` for the follow-up reading:
+Log the follow-up reading against \`probe-3\`:
 
 \`\`\`yaml
 area: propagation-house
@@ -66,11 +69,11 @@ If the temperature stays high, ask Jane Doe to inspect the vent controls.
 
 **Alex Lee:** confirm that the next delivery will not block access to the propagation house.
 
-Review the readings together after **15 minutes**. Use the [misting checklist](https://larkspur.example/guides/misting) to record the result.
+Review the readings together after **15 minutes**.
 
 > This answer divides the work between three people. No tasks have been assigned.`,
 ];
-const wordParts = answers.map((answer) => answer.match(/\S+\s*/g) ?? []);
+const words = (text: string) => text.match(/\S+\s*/g) ?? [];
 const file = {
   type: "file" as const,
   mediaType: "text/csv",
@@ -78,133 +81,113 @@ const file = {
   url: "data:text/csv,area%2Ctemperature%0Apropagation-house%2C31",
 };
 
-function CopyResponse({ text }: { text: string }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const reduced = !!useReducedMotion();
+type Copy = "idle" | "copied" | "failed";
+function useCopy(text: string) {
+  const [state, setState] = useState<Copy>("idle");
   useEffect(() => {
     if (state === "idle") return;
-    const timer = window.setTimeout(() => setState("idle"), state === "copied" ? 2000 : 4000);
+    const timer = window.setTimeout(() => setState("idle"), 2000);
     return () => window.clearTimeout(timer);
   }, [state]);
   useEffect(() => setState("idle"), [text]);
-  return (
-    <MessageAction
-      size="sm"
-      label="Copy response"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setState("copied");
-        } catch {
-          setState("failed");
-        }
-      }}
-    >
-      <span className="relative inline-flex size-4 items-center justify-center" aria-hidden>
-        <AnimatePresence initial={false} mode="popLayout">
-          <motion.span
-            key={state === "copied" ? "check" : "copy"}
-            className="inline-flex"
-            initial={{ opacity: 0, scale: reduced ? 1 : 0.88 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{
-              opacity: 0,
-              scale: reduced ? 1 : 0.94,
-              transition: reduced
-                ? { duration: duration.instant }
-                : { ...spring.exit, opacity: { duration: duration.instant, ease: leave } },
-            }}
-            transition={
-              reduced ? { duration: duration.quick } : { ...spring.snappy, opacity: { duration: duration.quick } }
-            }
-          >
-            {state === "copied" ? <IconCheck className="size-4" /> : <IconCopy className="size-4" />}
-          </motion.span>
-        </AnimatePresence>
-      </span>
-      <span aria-live="polite">
-        {state === "copied" ? "Copied" : state === "failed" ? "Copy failed. Try again." : "Copy"}
-      </span>
-    </MessageAction>
-  );
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(
+      () => setState("copied"),
+      () => setState("failed"),
+    );
+  const label = state === "copied" ? "Copied" : state === "failed" ? "Copy failed. Try again" : undefined;
+  return { state, copy, label };
 }
 
-function ConversationDemo() {
+function MessageDemo() {
+  // Two answers exist. Retry writes the third; after that it writes the current answer again.
+  const [versions, setVersions] = useState(2);
   const [branch, setBranch] = useState(0);
-  const [streamIndex, setStreamIndex] = useState(0);
-  const [count, setCount] = useState(1);
+  const [stream, setStream] = useState<{ index: number; count: number } | null>(null);
   const [attached, setAttached] = useState(true);
-  const [liked, setLiked] = useState<boolean[]>([false, false, false]);
-  const streaming = count < wordParts[streamIndex].length;
+  const [feedback, setFeedback] = useState<("good" | "bad" | null)[]>([null, null, null]);
+  const [status, setStatus] = useState("");
+  const timer = useRef<number | undefined>(undefined);
+  const streaming = stream !== null;
+
   useEffect(() => {
-    if (!streaming) return;
-    const timer = window.setInterval(() => setCount((value) => Math.min(value + 1, wordParts[streamIndex].length)), 24);
-    return () => window.clearInterval(timer);
-  }, [streaming, streamIndex]);
-  const replay = () => {
-    setStreamIndex(branch);
-    setCount(1);
+    if (!stream) return;
+    const total = words(answers[stream.index]).length;
+    if (stream.count >= total) {
+      setStream(null);
+      setStatus("Answer ready.");
+      return;
+    }
+    timer.current = window.setTimeout(() => setStream({ ...stream, count: stream.count + 1 }), 24);
+    return () => window.clearTimeout(timer.current);
+  }, [stream]);
+
+  const write = (index: number) => {
+    setStream({ index, count: 1 });
+    setStatus("Larkspur is writing an answer.");
+  };
+  const retry = () => {
+    if (versions < answers.length) {
+      setVersions(versions + 1);
+      setBranch(versions);
+      write(versions);
+    } else write(branch);
+  };
+  const stop = () => {
+    setStream(null);
+    setStatus("Answer stopped. Replay it to see the full text.");
   };
   const textAt = (index: number) =>
-    index === streamIndex ? wordParts[index].slice(0, count).join("") : answers[index];
+    stream?.index === index ? words(answers[index]).slice(0, stream.count).join("") : answers[index];
+  const userCopy = useCopy(question);
+  const replyCopy = useCopy(answers[branch]);
+  const rate = (value: "good" | "bad") =>
+    setFeedback((current) => current.map((item, index) => (index === branch ? (item === value ? null : value) : item)));
+
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-[760px] flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
-        <div>
-          <p className="text-[13px] font-medium">Fernbrook Greenhouse</p>
-          <p className="text-[12px] text-muted-foreground">Propagation house · Tuesday 10 November</p>
-        </div>
-        <div className="flex gap-1">
-          {streaming && (
-            <Button size="sm" variant="ghost" onClick={() => setCount(wordParts[streamIndex].length)}>
-              <IconPlayerStop aria-hidden className="size-4" />
-              Finish response
-            </Button>
-          )}
-          <Button size="sm" variant="outline" onClick={replay}>
-            <IconRefresh aria-hidden className="size-4" />
-            Replay response
-          </Button>
-        </div>
-      </header>
+    <div className="mx-auto flex w-full max-w-[720px] min-w-0 flex-col gap-6">
       <Message from="user">
-        <p className="text-[12px] text-muted-foreground">Jane Doe</p>
+        <MessageHeader className="px-4">Jane Doe</MessageHeader>
         <MessageAttachments>
           {attached && <MessageAttachment data={file} onRemove={() => setAttached(false)} />}
         </MessageAttachments>
-        <MessageContent>What should we check in the propagation house today?</MessageContent>
-        {!attached && (
-          <Button size="sm" variant="ghost" onClick={() => setAttached(true)}>
-            Restore attachment
-          </Button>
-        )}
+        <MessageContent>{question}</MessageContent>
+        <MessageActions>
+          <MessageAction label={userCopy.label ?? "Copy message"} onClick={userCopy.copy}>
+            <CopyStateIcon state={userCopy.state} />
+          </MessageAction>
+        </MessageActions>
       </Message>
       <Message from="assistant">
-        <div className="flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground">
-          <span className="font-medium text-foreground">Greenhouse assistant</span>
-          <span role="status">{streaming ? "Writing response…" : "Response ready"}</span>
-        </div>
-        <MessageBranch onBranchChange={setBranch}>
+        <MessageHeader className="gap-2 px-0">
+          <span className="text-foreground">Larkspur</span>
+          <span role="status">{streaming ? "Writing an answer…" : status || "Answered from the attached notes"}</span>
+        </MessageHeader>
+        <MessageBranch key={versions} defaultBranch={branch} onBranchChange={setBranch}>
           <MessageBranchContent>
-            {answers.map((_, index) => (
-              <MessageContent key={index}>
-                <MessageResponse isAnimating={streaming && streamIndex === index}>{textAt(index)}</MessageResponse>
+            {answers.slice(0, versions).map((answer, index) => (
+              <MessageContent key={answer.slice(0, 24)}>
+                <MessageResponse isAnimating={stream?.index === index}>{textAt(index)}</MessageResponse>
               </MessageContent>
             ))}
           </MessageBranchContent>
           <MessageToolbar>
-            <MessageActions>
-              <CopyResponse text={textAt(branch)} />
-              <MessageAction tooltip="Try another response" label="Retry response" onClick={replay}>
-                <IconRefresh aria-hidden className="size-4" />
+            <MessageActions className={streaming ? "invisible" : undefined}>
+              <MessageAction label={replyCopy.label ?? "Copy answer"} onClick={replyCopy.copy}>
+                <CopyStateIcon state={replyCopy.state} />
               </MessageAction>
               <MessageAction
-                tooltip={liked[branch] ? "Remove helpful mark" : "Mark response helpful"}
-                aria-pressed={liked[branch]}
-                className={liked[branch] ? "text-good" : ""}
-                onClick={() => setLiked((value) => value.map((like, index) => (index === branch ? !like : like)))}
+                label="Good answer"
+                aria-pressed={feedback[branch] === "good"}
+                onClick={() => rate("good")}
               >
-                <IconThumbUp aria-hidden className="size-4" />
+                <IconThumbUp aria-hidden className={feedback[branch] === "good" ? "fill-current" : undefined} />
+              </MessageAction>
+              <MessageAction label="Bad answer" aria-pressed={feedback[branch] === "bad"} onClick={() => rate("bad")}>
+                <IconThumbDown aria-hidden className={feedback[branch] === "bad" ? "fill-current" : undefined} />
+              </MessageAction>
+              <MessageAction label="Retry" onClick={retry}>
+                <IconRefresh aria-hidden />
               </MessageAction>
             </MessageActions>
             <MessageBranchSelector>
@@ -215,35 +198,80 @@ function ConversationDemo() {
           </MessageToolbar>
         </MessageBranch>
       </Message>
+      <div className="flex flex-wrap gap-2 border-t pt-3">
+        <Button size="sm" variant="outline" onClick={() => (streaming ? stop() : write(branch))}>
+          {streaming ? "Stop the answer" : "Replay this answer"}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={attached} onClick={() => setAttached(true)}>
+          Restore attachment
+        </Button>
+      </div>
     </div>
   );
 }
 
-function ThinkingDemo() {
-  const [thinking, setThinking] = useState(false);
+type Step = { label: string; ms: number };
+const steps: Step[] = [
+  { label: "Reading 3 propagation notes…", ms: 1400 },
+  { label: "Comparing the bench 4 readings…", ms: 1200 },
+];
+
+function ShimmerDemo() {
+  const [run, setRun] = useState<{ step: number } | null>(null);
+  const [result, setResult] = useState<"done" | "stopped">("done");
   useEffect(() => {
-    if (!thinking) return;
-    const timer = window.setTimeout(() => setThinking(false), 4000);
+    if (!run) return;
+    const timer = window.setTimeout(() => {
+      if (run.step + 1 < steps.length) setRun({ step: run.step + 1 });
+      else {
+        setRun(null);
+        setResult("done");
+      }
+    }, steps[run.step].ms);
     return () => window.clearTimeout(timer);
-  }, [thinking]);
+  }, [run]);
   return (
     <div className="flex w-full flex-col gap-4">
-      <p className="text-[13px] text-muted-foreground">Check the propagation notes before you prepare a response.</p>
-      <div role="status" className="flex min-h-8 items-center gap-2">
-        {thinking ? (
-          <Shimmer as="span" duration={2} spread={2}>
-            Thinking…
-          </Shimmer>
-        ) : (
-          <>
-            <IconCheck aria-hidden className="size-4 text-good" />
-            <span className="text-[14px]">Notes checked. Ready to respond.</span>
-          </>
-        )}
+      <div className="flex min-h-[68px] flex-col justify-center gap-2 rounded-md bg-subtle px-3 py-2.5">
+        <p className="text-[13px] font-medium">Morning climate check</p>
+        <Marker role="status" className="text-[13px]">
+          <MarkerIcon>
+            {run ? (
+              <Spinner className="size-4" />
+            ) : result === "done" ? (
+              <IconCheck className="text-good" />
+            ) : (
+              <IconCircleX />
+            )}
+          </MarkerIcon>
+          <MarkerContent>
+            {run ? (
+              // The shimmer runs only while a step is running. It stops on the frame the step ends.
+              <Shimmer as="span" className="text-[13px]">
+                {steps[run.step].label}
+              </Shimmer>
+            ) : result === "done" ? (
+              <>
+                Checked 3 notes in <span className="font-mono text-[12px] tabular-nums">2.6s</span>. Bench 4 runs warm.
+              </>
+            ) : (
+              "Check stopped. No readings were compared."
+            )}
+          </MarkerContent>
+        </Marker>
       </div>
-      <div>
-        <Button size="sm" variant="outline" onClick={() => setThinking((value) => !value)}>
-          {thinking ? "Finish thinking" : "Replay thinking"}
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            if (run) {
+              setRun(null);
+              setResult("stopped");
+            } else setRun({ step: 0 });
+          }}
+        >
+          {run ? "Stop the check" : "Run the check again"}
         </Button>
       </div>
     </div>
@@ -255,16 +283,16 @@ export default function MessageExamples() {
     <>
       <SpecimenItem
         name="Message"
-        note="User messages use a bubble. Responses stream as prose, with three answers and a directional cross-fade."
+        note="One turn: the person's message in a bubble and the answer as prose. Actions appear on hover or focus and stay visible on touch; versions slide in from the side they come from."
         wide
       >
-        <ConversationDemo />
+        <MessageDemo />
       </SpecimenItem>
       <SpecimenItem
         name="Shimmer"
-        note="Use text shimmer only during active work. Reduced motion keeps the status text still."
+        note="A highlight that sweeps across a status line while work runs. It stops on the frame the work ends; reduced motion shows plain text."
       >
-        <ThinkingDemo />
+        <ShimmerDemo />
       </SpecimenItem>
     </>
   );

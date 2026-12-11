@@ -1,27 +1,25 @@
-/* Attachment surfaces share the base attachment family. Motion owns insertion and reflow. */
-.ai-attachment,
-.ai-attachment-remove,
-.ai-attachment-preview-button {
-  transition:
-    background-color var(--dur-quick) linear,
-    color var(--dur-quick) linear,
-    border-color var(--dur-quick) linear;
+/* Attachments: items arrive on arrivalMotion, leave on its shorter exit and reflow on
+   reflowTransition (all in attachments.tsx). The frame springs its height so content
+   below glides. This file keeps the kit attachment surface and its focus ring. */
+.ai-attachments-frame {
+  overflow: clip;
+  overflow-clip-margin: 4px;
 }
-
-.ai-attachment:hover {
-  background-color: var(--tint);
+/* Inline references are pills, like other chat chips. */
+.ai-attachment[data-variant="inline"] {
+  border-radius: 9999px;
 }
-
-.ai-attachment-preview-button:focus-visible {
+/* A preview trigger covers the attachment, so the attachment carries its focus ring. Inside a
+   hover card trigger the button takes the hover card slot. */
+.ai-attachment:has(> :is([data-slot="attachment-trigger"], [data-slot="hover-card-trigger"]):focus-visible) {
   outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-  border-radius: var(--radius-md);
+  outline-offset: 2px;
 }
 
+/* Web preview: the console chevron turns on the snappy spring. */
 .ai-preview-chevron {
   transition: transform var(--spring-snappy-duration) var(--spring-snappy);
 }
-
 @media (prefers-reduced-motion: reduce) {
   .ai-preview-chevron {
     transition: none;

@@ -1,15 +1,18 @@
-import { useEffect, useState } from "react";
+import { type FormEvent, Fragment, useEffect, useRef, useState } from "react";
 import {
   IconAlertTriangle,
-  IconArrowUpRight,
+  IconArrowUp,
   IconBook2,
-  IconCheck,
   IconChevronDown,
   IconCircleCheck,
   IconFileText,
-  IconPlant2,
+  IconPaperclip,
+  IconPlus,
+  IconSearch,
 } from "@tabler/icons-react";
 import { Button } from "@sift-design/ui/button";
+import { Kbd, KbdGroup } from "@sift-design/ui/kbd";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@sift-design/ui/input-group";
 import {
   Context,
   ContextTrigger,
@@ -34,8 +37,6 @@ import {
   ModelSelectorItem,
   ModelSelectorName,
   ModelSelectorLogo,
-  ModelSelectorLogoGroup,
-  ModelSelectorShortcut,
   ModelSelectorSeparator,
 } from "@sift-design/ui/ai/model-selector";
 import {
@@ -48,193 +49,297 @@ import {
 } from "@sift-design/ui/ai/open-in-chat";
 import { SpecimenItem } from "../../frame";
 
+const providers = ["Meadowlark", "Quarry", "Tidewater"] as const;
 const models = [
-  { provider: "Meadowlark", name: "Meadowlark 3", detail: "Detailed planning", window: "128,000" },
-  { provider: "Meadowlark", name: "Meadowlark 3 Mini", detail: "Everyday questions", window: "64,000" },
-  { provider: "Quarry", name: "Quarry Large", detail: "Long growing records", window: "200,000" },
-  { provider: "Quarry", name: "Quarry Swift", detail: "Quick task updates", window: "64,000" },
-  { provider: "Tidewater", name: "Tidewater 2", detail: "Research and summaries", window: "128,000" },
+  { id: "meadowlark-3", provider: "Meadowlark", name: "Meadowlark 3", detail: "Detailed planning", window: 128_000 },
+  {
+    id: "meadowlark-3-mini",
+    provider: "Meadowlark",
+    name: "Meadowlark 3 Mini",
+    detail: "Everyday questions",
+    window: 64_000,
+  },
+  { id: "quarry-large", provider: "Quarry", name: "Quarry Large", detail: "Long growing records", window: 200_000 },
+  { id: "quarry-swift", provider: "Quarry", name: "Quarry Swift", detail: "Quick task updates", window: 64_000 },
+  { id: "tidewater-2", provider: "Tidewater", name: "Tidewater 2", detail: "Research and summaries", window: 128_000 },
 ];
-const levels = [12, 48, 76, 96];
+const efforts = [
+  { id: "low", name: "Low", detail: "Quick answers" },
+  { id: "medium", name: "Medium", detail: "Balanced" },
+  { id: "high", name: "High", detail: "Careful plans" },
+];
+const tokens = (value: number) => new Intl.NumberFormat("en-US").format(value);
 const question = "Which seedlings need less water before the Fernbrook plant sale?";
 
-function ContextDemo() {
-  const [level, setLevel] = useState(0);
-  const [details, setDetails] = useState(false);
-  const value = levels[level];
-  const used = value * 1280;
-  const input = Math.round(used * 0.8);
+/* Token counts after each batch of growing records. The demo opens on the second step. */
+const levels = [0, 15_360, 61_440, 89_600, 117_760];
+const limit = 128_000;
+const usageFor = (used: number): ContextUsage => {
+  const input = Math.round(used * 0.82);
   const output = used - input;
-  const usage: ContextUsage = {
+  const cached = Math.round(input * 0.25);
+  const reasoning = Math.round(output * 0.4);
+  return {
     inputTokens: input,
     outputTokens: output,
-    inputTokenDetails: { noCacheTokens: input - 6400, cacheReadTokens: 6400, cacheWriteTokens: 0 },
-    outputTokenDetails: { textTokens: output - 1200, reasoningTokens: 1200 },
+    totalTokens: used,
+    inputTokenDetails: { noCacheTokens: input - cached, cacheReadTokens: cached, cacheWriteTokens: 0 },
+    outputTokenDetails: { textTokens: output - reasoning, reasoningTokens: reasoning },
+  };
+};
+
+function ContextDemo() {
+  const [level, setLevel] = useState(2);
+  const controls = useRef<HTMLDivElement>(null);
+  const used = levels[level];
+  const warning = used / limit >= 0.9;
+  // The demo buttons change usage, so pressing them keeps a pinned card open.
+  const keepOpen = (event: { target: EventTarget | null; preventDefault: () => void }) => {
+    if (event.target instanceof Node && controls.current?.contains(event.target)) event.preventDefault();
   };
   return (
-    <div className="w-full space-y-5">
-      <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-        <IconPlant2 aria-hidden className="size-4" />
-        Fernbrook Greenhouse<span className="ml-auto font-mono">Planning</span>
-      </div>
-      <div>
-        <p className="text-sm font-semibold tracking-[-0.01em]">Plant sale watering plan</p>
-        <p className="mt-1 text-[13px] text-muted-foreground">
-          Growing notes, bench readings, and this conversation share the context window.
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-y py-3">
-        <span className="text-[13px]">Context used</span>
+    <div className="flex w-full flex-col gap-4">
+      <div className="flex items-center justify-between gap-3 border-y py-3">
+        <div className="min-w-0">
+          <p className="truncate text-[14px] font-semibold tracking-[-0.01em]">Plant sale watering plan</p>
+          <p className="truncate text-[12px] text-muted-foreground">
+            Meadowlark 3 · <span className="font-mono tabular-nums">{tokens(limit)}</span>-token window
+          </p>
+        </div>
         <Context
           usedTokens={used}
-          maxTokens={128000}
-          usage={usage}
+          maxTokens={limit}
+          usage={usageFor(used)}
           modelId="meadowlark-3"
           pricing={{ input: 2, output: 8, cachedInput: 0.5 }}
-          open={details}
-          onOpenChange={setDetails}
         >
           <ContextTrigger />
-          <ContextContent align="end">
+          <ContextContent align="end" onPointerDownOutside={keepOpen} onFocusOutside={keepOpen}>
             <ContextContentHeader />
             <ContextContentBody>
               <ContextInputUsage />
+              <ContextCacheUsage />
               <ContextOutputUsage />
               <ContextReasoningUsage />
-              <ContextCacheUsage />
-              <p className="pt-1 text-[12px] text-muted-foreground">
-                Cache and reasoning counts are included in the input and output totals.
-              </p>
             </ContextContentBody>
             <ContextContentFooter />
           </ContextContent>
         </Context>
       </div>
-      <div role="status" aria-live="polite" className="flex items-start gap-2 text-[13px]">
-        {value >= 90 ? (
+      <div role="status" className="flex items-start gap-2 text-[13px]">
+        {warning ? (
           <IconAlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-warn" />
         ) : (
           <IconCircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-good" />
         )}
-        <div>
-          <p className="font-medium">{value >= 90 ? "Near the context limit" : "Context space available"}</p>
-          <p className="mt-0.5 text-muted-foreground">
-            {value >= 90
-              ? "Start a new conversation before you add more growing records."
-              : "Add growing records to test the context meter."}
-          </p>
-        </div>
+        <p>
+          {used === 0 ? (
+            "New conversation. Nothing is in the context window yet."
+          ) : warning ? (
+            <>
+              Near the limit. Start a new conversation before you add more records.{" "}
+              <span className="text-muted-foreground">
+                <span className="font-mono tabular-nums">{tokens(limit - used)}</span> tokens left.
+              </span>
+            </>
+          ) : (
+            <>
+              Space available.{" "}
+              <span className="text-muted-foreground">
+                <span className="font-mono tabular-nums">{tokens(limit - used)}</span> tokens left.
+              </span>
+            </>
+          )}
+        </p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={() => setLevel(Math.min(3, level + 1))} disabled={level === 3}>
+      <div ref={controls} className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" disabled={level === levels.length - 1} onClick={() => setLevel(level + 1)}>
+          <IconPlus aria-hidden />
           Add growing records
-          <IconArrowUpRight aria-hidden className="size-4" />
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => setLevel(0)} disabled={level === 0}>
-          Reset context
+        <Button size="sm" variant="ghost" disabled={level === 0} onClick={() => setLevel(0)}>
+          Start new conversation
         </Button>
       </div>
       <p className="text-[12px] text-muted-foreground">
-        Select the meter or move the pointer over it to inspect token counts and example costs.
+        Hover or focus the meter to preview token counts. Select it to keep the card open while you add records.
       </p>
     </div>
   );
 }
 
 function ModelDemo() {
-  const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState(models[0]);
+  const [model, setModel] = useState(models[0].id);
+  const [effort, setEffort] = useState("medium");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [draft, setDraft] = useState("Draft a watering plan for bench 4 before Saturday.");
+  const [sent, setSent] = useState<string | null>(null);
+  const current = models.find((item) => item.id === model) ?? models[0];
+  const currentEffort = efforts.find((item) => item.id === effort) ?? efforts[1];
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setOpen((value) => !value);
+        setSearchOpen((value) => !value);
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    if (!draft.trim()) return;
+    setSent(draft.trim());
+    setDraft("");
+  };
   return (
-    <div className="w-full space-y-5">
-      <div>
-        <p className="text-sm font-semibold tracking-[-0.01em]">Choose how to plan</p>
-        <p className="mt-1 text-[13px] text-muted-foreground">
-          Use a smaller model for task updates or a larger model for growing records.
-        </p>
-      </div>
-      <ModelSelector open={open} onOpenChange={setOpen}>
-        <ModelSelectorTrigger asChild>
-          <Button
-            variant="outline"
-            className="h-auto min-h-12 w-full justify-start gap-3 px-3 py-2.5 [&_[data-slot=button-label]]:w-full"
-            aria-keyshortcuts="Control+k Meta+k"
-          >
-            <ModelSelectorLogo provider={selected.provider} />
-            <ModelSelectorName>{selected.name}</ModelSelectorName>
-            <ModelSelectorShortcut>⌘ / Ctrl K</ModelSelectorShortcut>
-            <IconChevronDown aria-hidden className="size-4" />
-          </Button>
-        </ModelSelectorTrigger>
-        <ModelSelectorContent>
-          <ModelSelectorInput placeholder="Search models or providers…" aria-label="Search models or providers" />
-          <ModelSelectorList>
-            <ModelSelectorEmpty>No models match. Try another name.</ModelSelectorEmpty>
-            {["Meadowlark", "Quarry", "Tidewater"].map((provider, group) => (
-              <div key={provider}>
-                {group > 0 && <ModelSelectorSeparator />}
-                <ModelSelectorGroup heading={provider}>
-                  {models
-                    .filter((model) => model.provider === provider)
-                    .map((model) => (
-                      <ModelSelectorItem
-                        key={model.name}
-                        value={`${model.provider} ${model.name}`}
-                        onSelect={() => {
-                          setSelected(model);
-                          setOpen(false);
-                        }}
-                        className="min-h-14 gap-3 px-3 py-2"
-                      >
-                        <ModelSelectorLogo provider={provider} />
-                        <ModelSelectorName>
-                          <span className="block text-[13px] font-medium">{model.name}</span>
-                          <span className="block text-[12px] text-muted-foreground">{model.detail}</span>
-                        </ModelSelectorName>
-                        {model.name === selected.name ? (
-                          <IconCheck aria-label="Current model" className="size-4" />
-                        ) : (
-                          <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
-                            {model.window}
-                          </span>
-                        )}
+    <div className="flex w-full flex-col gap-4">
+      <form onSubmit={send}>
+        <InputGroup className="rounded-xl">
+          <InputGroupTextarea
+            aria-label="Message the Larkspur assistant"
+            placeholder="Ask about the greenhouse"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
+            className="min-h-16 px-3"
+          />
+          <InputGroupAddon align="block-end" className="gap-1.5">
+            <InputGroupButton size="icon-sm" variant="outline" className="rounded-full" aria-label="Attach a file">
+              <IconPaperclip aria-hidden />
+            </InputGroupButton>
+            <ModelSelector>
+              <ModelSelectorTrigger asChild>
+                <InputGroupButton size="sm" variant="ghost" className="ml-auto min-w-0 gap-1.5 px-2">
+                  <ModelSelectorLogo provider={current.provider} className="size-5 text-[12px]" />
+                  <ModelSelectorName className="max-w-[9.5rem] text-[13px] text-foreground">
+                    {current.name}
+                  </ModelSelectorName>
+                  <IconChevronDown aria-hidden className="text-muted-foreground" />
+                </InputGroupButton>
+              </ModelSelectorTrigger>
+              <ModelSelectorContent align="end" className="w-64">
+                <ModelSelectorList value={model} onValueChange={setModel}>
+                  {providers.map((provider, index) => (
+                    <Fragment key={provider}>
+                      {index > 0 && <ModelSelectorSeparator />}
+                      <ModelSelectorGroup heading={provider}>
+                        {models
+                          .filter((item) => item.provider === provider)
+                          .map((item) => (
+                            <ModelSelectorItem key={item.id} value={item.id}>
+                              <ModelSelectorLogo provider={item.provider} className="size-5 text-[12px]" />
+                              <ModelSelectorName>{item.name}</ModelSelectorName>
+                              <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+                                {item.window / 1000}k
+                              </span>
+                            </ModelSelectorItem>
+                          ))}
+                      </ModelSelectorGroup>
+                    </Fragment>
+                  ))}
+                </ModelSelectorList>
+              </ModelSelectorContent>
+            </ModelSelector>
+            <ModelSelector>
+              <ModelSelectorTrigger asChild>
+                <InputGroupButton size="sm" variant="ghost" className="gap-1.5 px-2">
+                  {/* The name is the visible text, "Effort Medium". Narrow screens keep "Effort" for screen readers. */}
+                  <span className="text-muted-foreground max-sm:sr-only">Effort</span>{" "}
+                  <span className="text-foreground">{currentEffort.name}</span>
+                  <IconChevronDown aria-hidden className="text-muted-foreground" />
+                </InputGroupButton>
+              </ModelSelectorTrigger>
+              <ModelSelectorContent align="end" title="Effort" className="w-48">
+                <ModelSelectorGroup heading="How hard it thinks">
+                  <ModelSelectorList value={effort} onValueChange={setEffort}>
+                    {efforts.map((item) => (
+                      <ModelSelectorItem key={item.id} value={item.id}>
+                        <ModelSelectorName>{item.name}</ModelSelectorName>
+                        <span className="text-[12px] text-muted-foreground">{item.detail}</span>
                       </ModelSelectorItem>
                     ))}
+                  </ModelSelectorList>
                 </ModelSelectorGroup>
-              </div>
-            ))}
-          </ModelSelectorList>
-          <div className="flex flex-wrap justify-between gap-2 border-t bg-tint px-4 py-3 text-[12px] text-muted-foreground">
-            <span>↑ ↓ Navigate · Enter Select</span>
-            <span>Esc Close</span>
-          </div>
-        </ModelSelectorContent>
-      </ModelSelector>
-      <div role="status" className="flex items-start gap-2 text-[13px]">
-        <IconCircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-good" />
-        <div>
-          <p>{selected.name} selected</p>
-          <p className="mt-1 text-[12px] text-muted-foreground">
-            Context limit: <span className="font-mono tabular-nums">{selected.window}</span> tokens
-          </p>
-        </div>
-      </div>
-      <div className="flex items-center gap-3 border-t pt-4 text-[12px] text-muted-foreground">
-        <ModelSelectorLogoGroup>
-          {["Meadowlark", "Quarry", "Tidewater"].map((provider) => (
-            <ModelSelectorLogo key={provider} provider={provider} />
-          ))}
-        </ModelSelectorLogoGroup>
-        <span>Three providers. All examples run locally.</span>
+              </ModelSelectorContent>
+            </ModelSelector>
+            <InputGroupButton
+              type="submit"
+              size="icon-sm"
+              variant="default"
+              className="rounded-full"
+              aria-label="Send message"
+              disabled={!draft.trim()}
+            >
+              <IconArrowUp aria-hidden />
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+      </form>
+      <p role="status" className="text-[13px] text-muted-foreground">
+        {sent ? (
+          <>
+            Sent to <span className="text-foreground">{current.name}</span> with {currentEffort.name.toLowerCase()}{" "}
+            effort. The demo does not run a model.
+          </>
+        ) : (
+          <>
+            <span className="text-foreground">{current.name}</span> with {currentEffort.name.toLowerCase()} effort.
+            Context window: <span className="font-mono tabular-nums">{tokens(current.window)}</span> tokens.
+          </>
+        )}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <ModelSelector open={searchOpen} onOpenChange={setSearchOpen}>
+          <ModelSelectorTrigger asChild>
+            <Button size="sm" variant="outline" aria-keyshortcuts="Control+K Meta+K">
+              <IconSearch aria-hidden />
+              Search all models
+              <KbdGroup className="ml-1">
+                <Kbd>Ctrl</Kbd>
+                <Kbd>K</Kbd>
+              </KbdGroup>
+            </Button>
+          </ModelSelectorTrigger>
+          <ModelSelectorContent title="Search models">
+            <ModelSelectorInput placeholder="Search models or providers" aria-label="Search models or providers" />
+            <ModelSelectorList value={model} onValueChange={setModel}>
+              <ModelSelectorEmpty>No models match. Try a provider name.</ModelSelectorEmpty>
+              {providers.map((provider, index) => (
+                <div key={provider}>
+                  {index > 0 && <ModelSelectorSeparator />}
+                  <ModelSelectorGroup heading={provider}>
+                    {models
+                      .filter((item) => item.provider === provider)
+                      .map((item) => (
+                        <ModelSelectorItem
+                          key={item.id}
+                          value={item.id}
+                          keywords={[item.provider, item.name, item.detail]}
+                          onSelect={() => setSearchOpen(false)}
+                          className="min-h-14 gap-3 px-3 py-2"
+                        >
+                          <ModelSelectorLogo provider={item.provider} />
+                          <ModelSelectorName>
+                            <span className="block text-[13px] font-medium">{item.name}</span>
+                            <span className="block text-[12px] text-muted-foreground">{item.detail}</span>
+                          </ModelSelectorName>
+                          <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+                            {tokens(item.window)}
+                          </span>
+                        </ModelSelectorItem>
+                      ))}
+                  </ModelSelectorGroup>
+                </div>
+              ))}
+            </ModelSelectorList>
+          </ModelSelectorContent>
+        </ModelSelector>
       </div>
     </div>
   );
@@ -277,13 +382,13 @@ export default function ContextExamples() {
     <>
       <SpecimenItem
         name="Context"
-        note="Inspect the context window and token costs. The ring follows changes with a smooth spring."
+        note="Show how much of the context window a conversation uses. The ring, the number and the bar move on a spring when usage changes."
       >
         <ContextDemo />
       </SpecimenItem>
       <SpecimenItem
         name="Model selector"
-        note="Search models by provider or name. The dialog settles into place and returns focus when closed."
+        note="Pick the model and how hard it thinks from two menus in the composer. Each menu grows from its trigger; search opens a dialog."
       >
         <ModelDemo />
       </SpecimenItem>

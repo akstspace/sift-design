@@ -240,10 +240,62 @@ function usesOf(rel, family) {
   return { kit: [...kit].sort(), ai: [...ai].sort() };
 }
 
-const latestUpstream = (prefix) =>
-  listDir("packages/ui/upstream", (d) => d.startsWith(prefix))
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    .pop();
+/** Saved upstream folders whose name matches `pattern`, newest version first. */
+const upstreamDirs = (pattern) =>
+  listDir("packages/ui/upstream", (d) => pattern.test(d)).sort((a, b) =>
+    b.localeCompare(a, undefined, { numeric: true }),
+  );
+const latestUpstream = (pattern) => upstreamDirs(pattern)[0];
+/** The newest saved shadcn/ui folder that holds `file` (kit components and chart blocks). */
+const shadcnUpstream = (file) => upstreamDirs(/^shadcn-\d/).find((d) => exists(`packages/ui/upstream/${d}/${file}`));
+
+/**
+ * AI components rebuilt on shadcn/ui AI Elements, with the pattern, component or
+ * utility page that replaced each AI SDK Elements file. The others keep the AI SDK
+ * Elements source they were adapted from.
+ */
+const shadcnAi = {
+  agent: "ai-elements/subagent",
+  attachments: "components/attachment",
+  "chain-of-thought": "ai-elements/chain-of-thought",
+  checkpoint: "ai-elements/checkpoint",
+  "code-block": "components/code-block",
+  commit: "components/trace#commit",
+  confirmation: "ai-elements/confirmation",
+  context: "ai-elements/context",
+  conversation: "ai-elements/chat",
+  "file-tree": "ai-elements/file-tree",
+  "inline-citation": "ai-elements/inline-citation",
+  message: "ai-elements/message",
+  "model-selector": "ai-elements/model-selector",
+  plan: "ai-elements/plan",
+  "prompt-input": "ai-elements/prompt-input",
+  question: "components/questionnaire",
+  queue: "ai-elements/queue",
+  reasoning: "ai-elements/reasoning",
+  shimmer: "utils/shimmer",
+  sources: "ai-elements/sources",
+  "stack-trace": "ai-elements/stack-trace",
+  suggestion: "ai-elements/suggestion",
+  task: "ai-elements/task",
+  terminal: "ai-elements/terminal",
+  "test-results": "ai-elements/test-results",
+  tool: "ai-elements/tool",
+};
+/** The saved page for a shadcn/ui AI Elements replacement, and its reference URL. */
+function shadcnAiUpstream(name, dir) {
+  const page = shadcnAi[name];
+  if (!page || !dir) return null;
+  const [kind, rest] = page.split("/");
+  const slug = rest.split("#")[0];
+  const doc = kind === "ai-elements" ? `${slug}.mdx` : kind === "components" ? `component-${slug}.mdx` : `util-${slug}.mdx`;
+  const reference = kind === "utils" ? `https://ui.shadcn.com/docs/utils/${rest}` : `https://ui.shadcn.com/docs/${kind}/radix/${rest}`;
+  const savedPage = `packages/ui/upstream/${dir}/docs/${doc}`;
+  if (exists(savedPage)) return { source: savedPage, reference };
+  // A component with no saved page (Attachment): its saved shadcn/ui source is the upstream.
+  const componentDir = kind === "components" ? shadcnUpstream(`${slug}.tsx`) : null;
+  return componentDir ? { source: `packages/ui/upstream/${componentDir}/${slug}.tsx`, reference } : null;
+}
 
 /** AI demo groups: `?ai=<group>` on the specimen, from specimen/src/sections/AI.tsx. */
 function aiDemoGroups() {
@@ -270,8 +322,8 @@ function uiSdkEntry(rel) {
 
 export function componentIndex({ site = "" } = {}) {
   const sectionsByFamily = Object.fromEntries(families.map((f) => [f.id, exists(f.doc) ? docSections(f.doc) : []]));
-  const shadcn = latestUpstream("shadcn-");
-  const aiUpstream = latestUpstream("ai-elements-");
+  const aiUpstream = latestUpstream(/^ai-elements-/);
+  const shadcnAiDir = latestUpstream(/^shadcn-ai-elements-/);
   const aiGroups = aiDemoGroups();
   const entries = [];
   for (const dir of ["packages/ui/src/components", "packages/ui/src/ai"]) {
@@ -298,9 +350,11 @@ export function componentIndex({ site = "" } = {}) {
       }
       const family = found?.family;
       const source = `${dir}/${file}`;
-      const upstreamDir = isAi ? aiUpstream : shadcn;
-      const upstreamFile =
-        upstreamDir && exists(`packages/ui/upstream/${upstreamDir}/${file}`)
+      const rebuilt = isAi ? shadcnAiUpstream(name, shadcnAiDir) : null;
+      const upstreamDir = rebuilt ? shadcnAiDir : isAi ? aiUpstream : shadcnUpstream(file);
+      const upstreamFile = rebuilt
+        ? rebuilt.source
+        : upstreamDir && exists(`packages/ui/upstream/${upstreamDir}/${file}`)
           ? `packages/ui/upstream/${upstreamDir}/${file}`
           : null;
       const uses = usesOf(source, isAi ? "ai" : "kit");
@@ -334,15 +388,26 @@ export function componentIndex({ site = "" } = {}) {
               guide: "docs/ui-sdk.md",
               reference: `https://ui-sdk.dev/docs/react/components/${uiSdkEntry(source)}`,
             }
+          : rebuilt
+          ? {
+              library: "shadcn/ui AI Elements",
+              version: shadcnAiDir.replace(/^shadcn-ai-elements-/, ""),
+              base: "radix",
+              source: upstreamFile,
+              reference: rebuilt.reference,
+              previous: exists(`packages/ui/upstream/${aiUpstream}/${file}`)
+                ? { library: "AI SDK Elements", source: `packages/ui/upstream/${aiUpstream}/${file}` }
+                : undefined,
+            }
           : upstreamFile
           ? {
-              library: isAi ? "AI Elements" : "shadcn/ui",
-              version: upstreamDir.replace(/^(shadcn|ai-elements)-/, "").replace(/-new-york$/, ""),
-              ...(isAi ? {} : { style: "new-york" }),
+              library: isAi ? "AI SDK Elements" : "shadcn/ui",
+              version: upstreamDir.replace(/^(shadcn|ai-elements)-/, "").replace(/-(new-york|radix-vega)$/, ""),
+              ...(isAi ? {} : { style: upstreamDir.endsWith("-radix-vega") ? "radix-vega" : "new-york" }),
               source: upstreamFile,
               reference: isAi
                 ? `https://elements.ai-sdk.dev/components/${name}`
-                : `https://ui.shadcn.com/docs/components/${name}`,
+                : `https://ui.shadcn.com/docs/components/radix/${name}`,
             }
           : null,
         keywords: [
@@ -367,7 +432,7 @@ export function componentIndex({ site = "" } = {}) {
  * specimen/src/charts/. Each builds on the kit chart component.
  */
 export function chartIndex({ site = "" } = {}) {
-  const shadcn = latestUpstream("shadcn-");
+  const shadcn = shadcnUpstream("charts");
   const docs = exists("packages/ui/docs/charts.md") ? docSections("packages/ui/docs/charts.md") : [];
   return listDir("specimen/src/charts", (f) => /^chart-[a-z0-9-]+\.tsx$/.test(f)).map((file) => {
     const name = file.replace(".tsx", "");

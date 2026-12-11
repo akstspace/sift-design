@@ -1,50 +1,34 @@
-.ai-reasoning-trigger {
+/* Reasoning and chain of thought are built on Trace. Trace turns the chevron and
+   the kit Collapsible moves the height, so these rules only cover what Trace
+   does not: the chevron of a reasoning line waits, hidden, until the first text
+   arrives, then fades in. Reduced motion keeps the fade and drops the turn. */
+
+/* Streamed text and new steps paint one frame before the body measures them.
+   The body stays clipped, so they grow into view and never cover the parts below. */
+:is([data-slot="reasoning"], [data-slot="chain-of-thought"])
+  [data-slot="trace-collapsible-content"]
+  > [data-slot="disclosure-body"] {
+  overflow: hidden !important;
+}
+
+[data-slot="reasoning"] [data-slot="trace-collapsible-trigger"] > [data-slot="trace-chevron"] {
   transition:
-    color var(--dur-quick) var(--ease-settle),
-    background-color var(--dur-quick) var(--ease-settle);
+    transform var(--spring-snappy-duration) var(--spring-snappy),
+    opacity var(--dur-quick) linear;
 }
-.ai-reasoning-chevron {
-  transform: rotate(0deg);
-  transition: transform var(--spring-smooth-duration) var(--spring-smooth);
+[data-slot="reasoning"] [data-slot="trace-collapsible-trigger"][data-waiting] {
+  pointer-events: none;
 }
-.ai-reasoning-chevron[data-open="true"] {
-  transform: rotate(180deg);
-}
-.ai-chain-step:not(:last-child)::before {
-  content: "";
-  position: absolute;
-  top: 24px;
-  bottom: 0;
-  left: 9.5px;
-  width: 1px;
-  background: var(--line);
-}
-.ai-chain-step[data-status="active"] .ai-chain-indicator {
-  color: var(--accent);
-}
-.ai-chain-step[data-status="active"] .ai-chain-indicator::after {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  animation: ai-chain-working 1.8s ease-in-out infinite;
-}
-@keyframes ai-chain-working {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  50% {
-    opacity: 0.8;
-  }
+/* Hidden at once while it waits; the fade runs only when the text arrives. */
+[data-slot="reasoning"] [data-slot="trace-collapsible-trigger"][data-waiting] > [data-slot="trace-chevron"] {
+  opacity: 0;
+  transition: transform var(--spring-snappy-duration) var(--spring-snappy);
 }
 @media (prefers-reduced-motion: reduce) {
-  .ai-reasoning-chevron {
-    transition: none;
+  [data-slot="reasoning"] [data-slot="trace-collapsible-trigger"] > [data-slot="trace-chevron"] {
+    transition: opacity var(--dur-quick) linear;
   }
-  .ai-chain-step[data-status="active"] .ai-chain-indicator::after {
-    animation: none;
-    opacity: 0.65;
+  [data-slot="reasoning"] [data-slot="trace-collapsible-trigger"][data-waiting] > [data-slot="trace-chevron"] {
+    transition: none;
   }
 }

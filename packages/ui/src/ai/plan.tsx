@@ -1,19 +1,19 @@
-import { Button } from "@sift-design/ui/button";
+import type { CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@sift-design/ui/card";
+import { Collapsible, CollapsibleTrigger } from "@sift-design/ui/collapsible";
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@sift-design/ui/card";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@sift-design/ui/collapsible";
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@sift-design/ui/trace";
+import { IconRoute } from "@tabler/icons-react";
 import { cn } from "cn";
-import { IconChevronDown } from "@tabler/icons-react";
 import type { ComponentProps } from "react";
-import { createContext, useContext, useMemo } from "react";
-import { Shimmer } from "./shimmer";
+import { Children, createContext, isValidElement, useContext, useMemo } from "react";
 
 interface PlanContextValue {
   isStreaming: boolean;
@@ -33,85 +33,105 @@ export type PlanProps = ComponentProps<typeof Collapsible> & {
   isStreaming?: boolean;
 };
 
-export const Plan = ({ className, isStreaming = false, children, ...props }: PlanProps) => {
+/**
+ * The steps an agent decided on before it started, under one Trace line that
+ * opens and closes. `isStreaming` makes the line shimmer while the agent
+ * works on the plan. Set it to false the moment the work stops.
+ */
+export const Plan = ({ className, isStreaming = false, children, asChild: _asChild, ...props }: PlanProps) => {
   const contextValue = useMemo(() => ({ isStreaming }), [isStreaming]);
 
   return (
     <PlanContext.Provider value={contextValue}>
-      <Collapsible asChild data-slot="plan" data-streaming={isStreaming} aria-busy={isStreaming} {...props}>
-        <Card className={cn("gap-4 rounded-lg py-4 shadow-none", className)}>{children}</Card>
-      </Collapsible>
+      <Trace
+        data-slot="plan"
+        data-streaming={isStreaming}
+        aria-busy={isStreaming}
+        className={cn("not-prose", className)}
+      >
+        <TraceCollapsible {...(props as ComponentProps<typeof TraceCollapsible>)}>{children}</TraceCollapsible>
+      </Trace>
     </PlanContext.Provider>
   );
 };
 
 export type PlanHeaderProps = ComponentProps<typeof CardHeader>;
 
-export const PlanHeader = ({ className, ...props }: PlanHeaderProps) => (
-  <CardHeader className={cn("grid gap-1.5 px-4", className)} data-slot="plan-header" {...props} />
-);
+/**
+ * The line that opens the plan: a route icon, the title and the progress.
+ * A button cannot sit inside the line, so any `PlanAction` child renders
+ * beside it instead.
+ */
+export const PlanHeader = ({ className, children, ...props }: PlanHeaderProps) => {
+  const { isStreaming } = usePlan();
+  const parts = Children.toArray(children);
+  const isAction = (child: (typeof parts)[number]) => isValidElement(child) && child.type === PlanAction;
+  const actions = parts.filter(isAction);
+  const labels = parts.filter((child) => !isAction(child));
+  return (
+    <div data-slot="plan-header" className={cn("flex w-full min-w-0 items-center gap-2", className)} {...props}>
+      <TraceCollapsibleTrigger>
+        <TraceLine status={isStreaming ? "running" : undefined}>
+          <TraceIcon>
+            <IconRoute />
+          </TraceIcon>
+          {labels}
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      {actions}
+    </div>
+  );
+};
 
 export type PlanTitleProps = Omit<ComponentProps<typeof CardTitle>, "children"> & {
   children: string;
 };
 
-export const PlanTitle = ({ children, className, ...props }: PlanTitleProps) => {
-  const { isStreaming } = usePlan();
-
-  return (
-    <CardTitle
-      className={cn("text-[14px] leading-snug font-semibold tracking-[-0.01em]", className)}
-      data-slot="plan-title"
-      {...props}
-    >
-      {isStreaming ? <Shimmer>{children}</Shimmer> : children}
-    </CardTitle>
-  );
-};
+/** The plan's goal. It shimmers while the plan streams. */
+export const PlanTitle = ({ children, className, ...props }: PlanTitleProps) => (
+  <TraceTitle className={className} {...(props as ComponentProps<typeof TraceTitle>)}>
+    {children}
+  </TraceTitle>
+);
 
 export type PlanDescriptionProps = Omit<ComponentProps<typeof CardDescription>, "children"> & {
   children: string;
 };
 
-export const PlanDescription = ({ className, children, ...props }: PlanDescriptionProps) => {
-  const { isStreaming } = usePlan();
-
-  return (
-    <CardDescription className={cn("text-[13px] leading-relaxed", className)} data-slot="plan-description" {...props}>
-      {isStreaming ? <Shimmer>{children}</Shimmer> : children}
-    </CardDescription>
-  );
-};
+/** A short fact after the title, such as "2 of 4 done". Mono, with tabular figures. */
+export const PlanDescription = ({ className, children, ...props }: PlanDescriptionProps) => (
+  <TraceDescription className={className} {...(props as ComponentProps<typeof TraceDescription>)}>
+    {children}
+  </TraceDescription>
+);
 
 export type PlanActionProps = ComponentProps<typeof CardAction>;
 
-export const PlanAction = (props: PlanActionProps) => <CardAction data-slot="plan-action" {...props} />;
+/**
+ * Controls for the plan. They sit at the end of the header row, outside the line that opens it. The negative margin
+ * lets an extra-small button fit the line without making it taller, so a control can come and go without a jump.
+ */
+export const PlanAction = ({ className, ...props }: PlanActionProps) => (
+  <div data-slot="plan-action" className={cn("-my-1 ml-auto flex shrink-0 items-center gap-1", className)} {...props} />
+);
 
 export type PlanContentProps = ComponentProps<typeof CardContent>;
 
-export const PlanContent = ({ className, ...props }: PlanContentProps) => (
-  <CollapsibleContent>
-    <CardContent className={cn("px-4 text-[13px]", className)} data-slot="plan-content" {...props} />
-  </CollapsibleContent>
+/** The steps, in a Trace behind the Trace rule. Put a short paragraph first for details. */
+export const PlanContent = ({ className, children, ...props }: PlanContentProps) => (
+  <TraceCollapsibleContent className={className} {...(props as ComponentProps<typeof TraceCollapsibleContent>)}>
+    <Trace>{children}</Trace>
+  </TraceCollapsibleContent>
 );
 
 export type PlanFooterProps = ComponentProps<"div">;
 
+/** A plain row under the plan for its actions, such as "Approve plan". */
 export const PlanFooter = ({ className, ...props }: PlanFooterProps) => (
-  <CardFooter className={cn("gap-2 px-4", className)} data-slot="plan-footer" {...props} />
+  <div data-slot="plan-footer" className={cn("mt-3 flex flex-wrap items-center gap-2", className)} {...props} />
 );
 
 export type PlanTriggerProps = ComponentProps<typeof CollapsibleTrigger>;
 
-export const PlanTrigger = ({ className, children, ...props }: PlanTriggerProps) => (
-  <CollapsibleTrigger asChild>
-    <Button className={cn("size-8", className)} data-slot="plan-trigger" size="icon" variant="ghost" {...props}>
-      {children ?? (
-        <>
-          <IconChevronDown aria-hidden className="ai-task-chevron size-4" />
-          <span className="sr-only">Toggle plan</span>
-        </>
-      )}
-    </Button>
-  </CollapsibleTrigger>
-);
+/** The whole header line opens the plan, so the trigger renders only its children. */
+export const PlanTrigger = ({ children }: PlanTriggerProps) => <>{children}</>;

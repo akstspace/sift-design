@@ -1,7 +1,10 @@
 import { useId, useState } from "react";
-import { IconPackage, IconRotateClockwise } from "@tabler/icons-react";
+import { IconChevronRight, IconPackage, IconRotateClockwise } from "@tabler/icons-react";
 import { Button } from "@sift-design/ui/button";
+import { CodeBlock, CodeBlockContent, CodeBlockLine } from "@sift-design/ui/code-block";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@sift-design/ui/sheet";
 import { Switch } from "@sift-design/ui/switch";
+import { TraceIcon } from "@sift-design/ui/trace";
 import {
   Commit,
   CommitActions,
@@ -38,14 +41,217 @@ import {
 } from "@sift-design/ui/ai/package-info";
 import { SpecimenItem } from "../../frame";
 
-const today = new Date("2026-11-10T12:00:00Z");
-const hash = "e4b7a92cd13f6058a947bd21c8d6e0a2f5b31970";
-const files = [
-  { path: "src/climate/misting.ts", status: "modified", additions: 18, deletions: 6 },
-  { path: "tests/misting-threshold.test.ts", status: "added", additions: 42, deletions: 0 },
-  { path: "config/bench-defaults.json", status: "renamed", additions: 3, deletions: 3 },
-  { path: "config/legacy-misting.json", status: "deleted", additions: 0, deletions: 12 },
-] as const;
+/* John Smith's commit: the zone 4 valve schedule. Each diff is complete, so the counts match it. */
+
+const now = new Date("2026-12-11T12:00:00Z");
+const committedAt = new Date("2026-12-11T08:40:00Z");
+const hash = "3f9c2a7e81b04d6c95a2f7b13e08d4c61a5b9f20";
+type Status = "added" | "modified" | "deleted";
+type FileChange = { path: string; status: Status; hunk: string; diff: string[] };
+const files: FileChange[] = [
+  {
+    path: "src/irrigation/zone-4-schedule.ts",
+    status: "modified",
+    hunk: "@@ -1,14 +1,26 @@",
+    diff: [
+      '-import { addMinutes } from "../time";',
+      '+import { addMinutes, isAfter } from "../time";',
+      ' import type { Slot, ZoneSchedule } from "./types";',
+      " ",
+      " export const zone4: ZoneSchedule = {",
+      "   zone: 4,",
+      '   bed: "herbs",',
+      '-  valve: "valve-4",',
+      "-  slots: [",
+      '-    { opensAt: "06:20", minutes: 10 },',
+      '-    { opensAt: "14:00", minutes: 8 },',
+      "-  ],",
+      "-  // Runs twice a day since the old valve leaked.",
+      '-  notes: "legacy",',
+      '+  valve: "valve-4b",',
+      '+  slots: [{ opensAt: "06:32", minutes: 12 }],',
+      '+  rainDelay: { afterMm: 6, retryAt: "16:00" },',
+      " };",
+      "+",
+      "+/** When the valve closes after a slot. */",
+      "+export function nextCloseTime(slot: Slot) {",
+      "+  return addMinutes(slot.opensAt, slot.minutes);",
+      "+}",
+      "+",
+      "+/** True when two slots would open valves at once. */",
+      "+export function overlaps(a: Slot, b: Slot) {",
+      "+  return isAfter(nextCloseTime(a), b.opensAt);",
+      "+}",
+      "+",
+      "+export const zone4Valve = {",
+      '+  id: "valve-4b",',
+      "+  flowLitresPerMinute: 18,",
+      "+  pressureBar: 2.1,",
+      "+};",
+    ],
+  },
+  {
+    path: "src/irrigation/valve-timing.ts",
+    status: "modified",
+    hunk: "@@ -14,4 +14,9 @@ export function planValveCycle(zone: ZoneSchedule) {",
+    diff: [
+      "   const slot = zone.slots[0];",
+      "-  const closesAt = addMinutes(slot.opensAt, slot.minutes);",
+      "+  const closesAt = nextCloseTime(slot);",
+      "+  if (zone.rainDelay) {",
+      "+    // After rain, try again at the retry time.",
+      "+    const retry = { ...slot, opensAt: zone.rainDelay.retryAt };",
+      "+    return { ...retry, closesAt: nextCloseTime(retry) };",
+      "+  }",
+      "   return { ...slot, closesAt };",
+      " }",
+    ],
+  },
+  {
+    path: "tests/zone-4-schedule.test.ts",
+    status: "added",
+    hunk: "@@ -0,0 +1,22 @@",
+    diff: [
+      '+import { describe, expect, test } from "test-runner";',
+      '+import { nextCloseTime, zone4 } from "../src/irrigation/zone-4-schedule";',
+      '+import { planValveCycle } from "../src/irrigation/valve-timing";',
+      "+",
+      '+describe("zone 4 schedule", () => {',
+      '+  test("replaces the old zone 4 slots", () => {',
+      '+    expect(zone4.slots).toEqual([{ opensAt: "06:32", minutes: 12 }]);',
+      "+  });",
+      "+",
+      '+  test("skips watering after 6 mm of rain", () => {',
+      "+    expect(zone4.rainDelay?.afterMm).toBe(6);",
+      "+  });",
+      "+",
+      '+  test("closes valve 4 after a rain delay", () => {',
+      "+    const cycle = planValveCycle({ ...zone4, slots: [] });",
+      '+    expect(cycle.closesAt).toBe("16:12");',
+      "+  });",
+      "+",
+      '+  test("closes at 06:44", () => {',
+      '+    expect(nextCloseTime(zone4.slots[0])).toBe("06:44");',
+      "+  });",
+      "+});",
+    ],
+  },
+  {
+    path: "config/zone-4-legacy.json",
+    status: "deleted",
+    hunk: "@@ -1,3 +0,0 @@",
+    diff: ["-{", '-  "zone4": ["06:20", "14:00"]', "-}"],
+  },
+];
+const counted = files.map((file) => ({
+  ...file,
+  additions: file.diff.filter((line) => line.startsWith("+")).length,
+  deletions: file.diff.filter((line) => line.startsWith("-")).length,
+}));
+const totals = {
+  additions: counted.reduce((sum, file) => sum + file.additions, 0),
+  deletions: counted.reduce((sum, file) => sum + file.deletions, 0),
+};
+
+function DiffLines({ hunk, diff }: { hunk: string; diff: string[] }) {
+  return (
+    <>
+      <CodeBlockLine className="text-muted-foreground">{hunk}</CodeBlockLine>
+      {diff.map((line, index) => (
+        <CodeBlockLine
+          key={index}
+          variant={line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : "default"}
+        >
+          {line.slice(1)}
+        </CodeBlockLine>
+      ))}
+    </>
+  );
+}
+
+function CommitDemo() {
+  const [open, setOpen] = useState(true);
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-4">
+      <Commit open={open} onOpenChange={setOpen}>
+        <CommitHeader>
+          <CommitAuthorAvatar initials="JS" />
+          <CommitInfo>
+            <CommitMessage>Replace zone 4 valve schedule</CommitMessage>
+            <CommitMetadata>
+              <CommitHash>{hash.slice(0, 7)}</CommitHash>
+              <CommitSeparator />
+              <CommitAuthor>John Smith</CommitAuthor>
+              <CommitSeparator />
+              <CommitTimestamp date={committedAt} now={now} />
+              <CommitSeparator />
+              <CommitFileChanges>
+                <CommitFileAdditions count={totals.additions} />
+                <CommitFileDeletions count={totals.deletions} />
+              </CommitFileChanges>
+            </CommitMetadata>
+          </CommitInfo>
+          <CommitActions>
+            <CommitCopyButton hash={hash} />
+          </CommitActions>
+        </CommitHeader>
+        <CommitContent>
+          <p>
+            Valve 4 now opens at <span className="font-mono text-[12.5px]">06:32</span> for{" "}
+            <span className="font-mono text-[12.5px]">12</span> minutes, after zone 3 ends. The old{" "}
+            <span className="font-mono text-[12.5px]">06:20</span> and{" "}
+            <span className="font-mono text-[12.5px]">14:00</span> slots are gone.
+          </p>
+          <CommitFiles aria-label="Changed files">
+            {counted.map((file) => (
+              <Sheet key={file.path}>
+                <SheetTrigger>
+                  <CommitFile>
+                    <CommitFileInfo>
+                      <CommitFileStatus status={file.status} />
+                      <CommitFilePath>{file.path}</CommitFilePath>
+                    </CommitFileInfo>
+                    <CommitFileChanges>
+                      <CommitFileAdditions count={file.additions} />
+                      <CommitFileDeletions count={file.deletions} />
+                    </CommitFileChanges>
+                    <TraceIcon>
+                      <IconChevronRight />
+                    </TraceIcon>
+                  </CommitFile>
+                </SheetTrigger>
+                <SheetContent>
+                  <SheetHeader className="border-b p-6 pr-12">
+                    <SheetTitle className="font-mono text-[12.5px] break-all">{file.path}</SheetTitle>
+                    <SheetDescription className="flex items-center gap-3">
+                      <CommitFileStatus status={file.status} />
+                      <CommitFileChanges>
+                        <CommitFileAdditions count={file.additions} />
+                        <CommitFileDeletions count={file.deletions} />
+                      </CommitFileChanges>
+                    </SheetDescription>
+                  </SheetHeader>
+                  <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
+                    <CodeBlock size="sm">
+                      <CodeBlockContent>
+                        <DiffLines hunk={file.hunk} diff={file.diff} />
+                      </CodeBlockContent>
+                    </CodeBlock>
+                  </div>
+                </SheetContent>
+              </Sheet>
+            ))}
+          </CommitFiles>
+        </CommitContent>
+      </Commit>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" onClick={() => setOpen(!open)}>
+          {open ? "Collapse the commit" : "Show the changed files"}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 const packages = [
   {
@@ -78,74 +284,6 @@ const packages = [
     description: "Notify growers when a bench needs a manual moisture check.",
   },
 ] as const;
-
-function CommitDemo() {
-  const [open, setOpen] = useState(true);
-  const [copyError, setCopyError] = useState("");
-  return (
-    <div className="w-full min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
-        <span>Fernbrook Greenhouse · Climate controls</span>
-        <span className="font-mono">10 Nov 2026</span>
-      </div>
-      <Commit open={open} onOpenChange={setOpen}>
-        <CommitHeader aria-label="Raise the misting threshold on bench 4">
-          <CommitAuthorAvatar initials="JS" aria-label="John Smith" />
-          <CommitInfo>
-            <CommitMessage>Raise the misting threshold on bench 4</CommitMessage>
-            <CommitMetadata>
-              <CommitHash>{hash.slice(0, 7)}</CommitHash>
-              <CommitSeparator />
-              <CommitAuthor>John Smith</CommitAuthor>
-              <CommitSeparator />
-              <CommitTimestamp date={new Date("2026-11-10T09:42:00Z")} now={today} />
-              <CommitSeparator />
-              <span>
-                <span className="font-mono">4</span> files changed
-              </span>
-            </CommitMetadata>
-          </CommitInfo>
-          <CommitActions aria-label="Commit actions">
-            <CommitCopyButton
-              hash={hash}
-              onCopy={() => setCopyError("")}
-              onError={() => setCopyError("The hash could not be copied. Select the full hash below.")}
-            />
-          </CommitActions>
-        </CommitHeader>
-        <CommitContent>
-          <div className="px-2 pb-2 pt-1 text-[12px] text-muted-foreground">
-            Start misting below <span className="font-mono">38%</span> soil moisture instead of{" "}
-            <span className="font-mono">32%</span>.
-          </div>
-          <CommitFiles>
-            {files.map((file) => (
-              <CommitFile key={file.path}>
-                <CommitFileInfo className="flex-1 flex-wrap gap-x-3 gap-y-1">
-                  <CommitFilePath className="w-full sm:w-auto sm:flex-1">{file.path}</CommitFilePath>
-                  <CommitFileStatus status={file.status} />
-                </CommitFileInfo>
-                <CommitFileChanges>
-                  <CommitFileAdditions count={file.additions} />
-                  <CommitFileDeletions count={file.deletions} />
-                </CommitFileChanges>
-              </CommitFile>
-            ))}
-          </CommitFiles>
-        </CommitContent>
-      </Commit>
-      {copyError && (
-        <div role="alert" className="space-y-1 text-[12px] text-danger">
-          <p>{copyError}</p>
-          <code className="break-all font-mono select-all">{hash}</code>
-        </div>
-      )}
-      <p className="text-[12px] text-muted-foreground">
-        Expand the commit to inspect each file. Copy the hash to refer to this change.
-      </p>
-    </div>
-  );
-}
 
 function PackageDemo() {
   const id = useId();
@@ -216,7 +354,7 @@ export default function CommitExamples() {
     <>
       <SpecimenItem
         name="Commit"
-        note="Inspect a code change before you use it. The file list opens smoothly, and copying confirms the hash."
+        note="A commit the agent made, as one line that opens to its files. Open a file to read its diff in a sheet."
       >
         <CommitDemo />
       </SpecimenItem>

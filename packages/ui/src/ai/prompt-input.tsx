@@ -1,4 +1,12 @@
-import { Button } from "@sift-design/ui/button";
+import {
+  Attachment,
+  AttachmentAction,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from "@sift-design/ui/attachment";
 import {
   Command,
   CommandEmpty,
@@ -21,19 +29,20 @@ import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@sift-design/ui/tooltip";
 import type { ChatStatus, FileUIPart, SourceDocumentUIPart } from "ai";
 import {
-  IconArrowUp as CornerDownLeftIcon,
-  IconPhoto as ImageIcon,
+  IconArrowUp as ArrowUpIcon,
+  IconDeviceDesktop as MonitorIcon,
+  IconFileText as FileTextIcon,
   IconLoader2 as Loader2Icon,
   IconMicrophone as MicIcon,
   IconPaperclip as PaperclipIcon,
-  IconPlus as PlusIcon,
+  IconPhoto as ImageIcon,
   IconPlayerStopFilled as SquareIcon,
+  IconPlus as PlusIcon,
+  IconRefresh as RetryIcon,
   IconX as XIcon,
-  IconAlertCircle,
-  IconDeviceDesktop,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { arrivalMotion, duration, reflowTransition, spring, leave } from "@sift-design/tokens/motion";
+import { arrivalMotion, duration, leave, reflowTransition, spring } from "@sift-design/tokens/motion";
 import { nanoid } from "nanoid";
 import {
   type ChangeEvent,
@@ -132,6 +141,50 @@ const captureScreenshot = async (): Promise<File | null> => {
 const releaseAttachmentUrl = (url: string) => {
   setTimeout(() => URL.revokeObjectURL(url), (spring.exit.visualDuration + duration.move) * 1000);
 };
+
+const supportsFieldSizing = () => typeof CSS === "undefined" || CSS.supports("field-sizing", "content");
+
+/** Sizes a textarea to its content where CSS field-sizing is not available. */
+const fitContent = (field: HTMLTextAreaElement) => {
+  if (supportsFieldSizing()) return;
+  field.style.height = "auto";
+  field.style.height = `${field.scrollHeight}px`;
+};
+
+/**
+ * Springs a frame to the height of its content. The content keeps its natural
+ * size at once; only the frame moves, so the parts below it glide instead of
+ * jumping. Growth uses spring.smooth and shrinking the shorter spring.exit.
+ * The first measurement applies without motion, so nothing animates on load.
+ */
+function useFrameHeight(reduced: boolean) {
+  const content = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | "auto">("auto");
+  const previous = useRef<number | "auto">("auto");
+
+  useLayoutEffect(() => {
+    const node = content.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() => setHeight(node.offsetHeight));
+    observer.observe(node, { box: "border-box" });
+    return () => observer.disconnect();
+  }, []);
+
+  const growing = height === "auto" || previous.current === "auto" || height >= previous.current;
+  useEffect(() => {
+    previous.current = height;
+  }, [height]);
+
+  return {
+    content,
+    frame: {
+      initial: false,
+      // Reduced motion follows the content directly, with no frame in between.
+      animate: { height: reduced ? "auto" : height },
+      transition: reduced || previous.current === "auto" ? { duration: 0 } : growing ? spring.smooth : spring.exit,
+    },
+  } as const;
+}
 
 // ============================================================================
 // Provider Context & Types
@@ -338,82 +391,61 @@ export type PromptInputAttachmentProps = HTMLAttributes<HTMLDivElement> & {
 
 export function PromptInputAttachment({ data, className, ...props }: PromptInputAttachmentProps) {
   const attachments = usePromptInputAttachments();
+  // The preview opens on hover and focus like any hover card, and also on a tap, which has no hover.
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const filename = data.filename || "";
-
-  const mediaType = data.mediaType?.startsWith("image/") && data.url ? "image" : "file";
-  const isImage = mediaType === "image";
-
+  const isImage = Boolean(data.mediaType?.startsWith("image/") && data.url);
   const attachmentLabel = filename || (isImage ? "Image" : "Attachment");
 
   return (
-    <PromptInputHoverCard>
-      <HoverCardTrigger asChild>
-        <div
-          className={cn(
-            "ai-prompt-attachment group relative flex h-8 min-w-0 max-w-full select-none items-center gap-2 rounded-full border bg-tint pl-1.5 pr-1 text-[13px]",
-            className,
-          )}
-          data-slot="prompt-input-attachment"
-          tabIndex={0}
-          role="group"
-          aria-label={attachmentLabel}
-          key={data.id}
-          {...props}
-        >
-          <div className="relative size-5 shrink-0">
-            <div className="flex size-5 items-center justify-center overflow-hidden rounded-full bg-subtle">
-              {isImage ? (
-                <img
-                  alt={filename || "attachment"}
-                  className="size-5 object-cover"
-                  height={20}
-                  src={data.url}
-                  width={20}
-                />
-              ) : (
-                <div className="flex size-5 items-center justify-center text-muted-foreground">
-                  <PaperclipIcon aria-hidden className="size-3" />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <span className="flex-1 truncate">{attachmentLabel}</span>
-          <Button
+    <PromptInputHoverCard open={previewOpen} onOpenChange={setPreviewOpen}>
+      <Attachment
+        size="sm"
+        className={cn("ai-prompt-attachment rounded-md text-[13px] focus-within:ring-0", className)}
+        data-slot="prompt-input-attachment"
+        role="group"
+        aria-label={attachmentLabel}
+        {...props}
+      >
+        <HoverCardTrigger asChild>
+          <AttachmentTrigger
+            aria-label={`Preview ${attachmentLabel}`}
+            className="ai-prompt-attachment-trigger"
+            onClick={() => setPreviewOpen(true)}
+          />
+        </HoverCardTrigger>
+        <AttachmentMedia variant={isImage ? "image" : "icon"}>
+          {isImage ? <img alt="" src={data.url} /> : <FileTextIcon aria-hidden />}
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>{attachmentLabel}</AttachmentTitle>
+        </AttachmentContent>
+        <AttachmentActions>
+          <AttachmentAction
             aria-label={`Remove ${attachmentLabel}`}
-            className="size-6 shrink-0 rounded-full p-0 text-muted-foreground hover:text-foreground"
+            className="rounded-full text-muted-foreground hover:text-foreground"
+            type="button"
             onClick={(event) => {
               event.stopPropagation();
+              setPreviewOpen(false);
               attachments.remove(data.id);
             }}
-            type="button"
-            variant="ghost"
           >
-            <XIcon aria-hidden className="size-3.5" />
-          </Button>
-        </div>
-      </HoverCardTrigger>
-      <PromptInputHoverCardContent className="w-auto p-2">
-        <div className="w-auto space-y-3">
+            <XIcon aria-hidden />
+          </AttachmentAction>
+        </AttachmentActions>
+      </Attachment>
+      <PromptInputHoverCardContent className="w-auto max-w-[calc(100vw-24px)] p-2">
+        <div className="flex w-auto flex-col gap-2">
           {isImage && (
-            <div className="flex max-h-96 w-80 max-w-[calc(100vw-3rem)] items-center justify-center overflow-hidden rounded-md border">
-              <img
-                alt={filename || "attachment preview"}
-                className="max-h-full max-w-full object-contain"
-                height={384}
-                src={data.url}
-                width={448}
-              />
+            <div className="flex max-h-72 w-72 max-w-full items-center justify-center overflow-hidden rounded-md bg-subtle">
+              <img alt="" className="max-h-72 max-w-full object-contain" height={288} src={data.url} width={288} />
             </div>
           )}
-          <div className="flex items-center gap-2.5">
-            <div className="min-w-0 flex-1 space-y-1 px-0.5">
-              <h4 className="truncate font-semibold text-sm leading-none">
-                {filename || (isImage ? "Image" : "Attachment")}
-              </h4>
-              {data.mediaType && <p className="truncate font-mono text-muted-foreground text-xs">{data.mediaType}</p>}
-            </div>
+          <div className="min-w-0 max-w-72 space-y-0.5 px-1 pb-0.5">
+            <p className="truncate text-[13px] font-medium">{attachmentLabel}</p>
+            {data.mediaType && <p className="truncate font-mono text-[12px] text-muted-foreground">{data.mediaType}</p>}
           </div>
         </div>
       </PromptInputHoverCardContent>
@@ -428,38 +460,15 @@ export type PromptInputAttachmentsProps = Omit<HTMLAttributes<HTMLDivElement>, "
 export function PromptInputAttachments({ children, className, ...props }: PromptInputAttachmentsProps) {
   const attachments = usePromptInputAttachments();
   const reduced = !!useReducedMotion();
-  const inner = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(0);
-  const previous = useRef(0);
+  const { content, frame } = useFrameHeight(reduced);
   const hasFiles = attachments.files.length > 0;
 
-  // The row's own height follows its content, so the composer grows and
-  // shrinks with a spring instead of jumping when a chip arrives or leaves.
-  useLayoutEffect(() => {
-    const node = inner.current;
-    if (!node) return;
-    const measure = () => setHeight(hasFiles ? node.offsetHeight : 0);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasFiles]);
-
-  const growing = height >= previous.current;
-  useEffect(() => {
-    previous.current = height;
-  }, [height]);
-
+  // The row springs its own height, so the text and the toolbar below glide
+  // when a chip arrives on a new line or the last one leaves.
   return (
-    <motion.div
-      data-slot="prompt-input-attachments"
-      className="prompt-input-attachments-frame w-full"
-      initial={false}
-      animate={{ height }}
-      transition={reduced ? { duration: 0 } : growing ? spring.smooth : spring.exit}
-    >
+    <motion.div data-slot="prompt-input-attachments" className="ai-prompt-attachments-frame w-full" {...frame}>
       <div
-        ref={inner}
+        ref={content}
         className={cn("relative flex w-full flex-wrap items-center gap-2", hasFiles && "px-3 pt-3", className)}
         {...props}
       >
@@ -499,7 +508,8 @@ export const PromptInputActionAddAttachments = ({
         attachments.openFileDialog();
       }}
     >
-      <ImageIcon aria-hidden className="mr-2 size-4" /> {label}
+      <ImageIcon aria-hidden className="size-4" />
+      {label}
     </DropdownMenuItem>
   );
 };
@@ -539,7 +549,7 @@ export const PromptInputActionAddScreenshot = ({
 
   return (
     <DropdownMenuItem {...props} onSelect={handleSelect}>
-      <IconDeviceDesktop aria-hidden className="mr-2 size-4" />
+      <MonitorIcon aria-hidden className="size-4" />
       {label}
     </DropdownMenuItem>
   );
@@ -954,14 +964,16 @@ export const PromptInput = ({
         ref={formRef}
         {...props}
       >
-        <InputGroup className="ai-prompt-surface overflow-hidden rounded-xl border bg-card dark:bg-card">
+        <InputGroup className="ai-prompt-surface">
           {children}
-          {isDragOver && (
-            <div className="ai-prompt-drop-target" role="status">
-              <PaperclipIcon aria-hidden className="size-5" />
-              <span>Drop files to attach</span>
-            </div>
-          )}
+          {/* Always mounted, so a drag that leaves halfway fades back from where it is. */}
+          <div className="ai-prompt-drop-target" aria-hidden="true">
+            <PaperclipIcon aria-hidden className="size-4" />
+            <span>Drop files to attach</span>
+          </div>
+          <span className="sr-only" role="status">
+            {isDragOver ? "Drop files to attach them to the message." : ""}
+          </span>
         </InputGroup>
       </form>
     </>
@@ -991,6 +1003,8 @@ export const PromptInputTextarea = ({
 }: PromptInputTextareaProps) => {
   const controller = useOptionalPromptInputController();
   const attachments = usePromptInputAttachments();
+  const reduced = !!useReducedMotion();
+  const { content, frame } = useFrameHeight(reduced);
   const [isComposing, setIsComposing] = useState(false);
 
   const handleKeyDown: KeyboardEventHandler<HTMLTextAreaElement> = (e) => {
@@ -1005,8 +1019,14 @@ export const PromptInputTextarea = ({
       }
       e.preventDefault();
 
-      // Check if the submit button is disabled before submitting
       const form = e.currentTarget.form;
+      // While a reply is generating, Enter keeps the next draft instead of sending or clearing it.
+      const status = form?.querySelector<HTMLElement>('[data-slot="prompt-input-submit"]')?.dataset.status;
+      if (status === "submitted" || status === "streaming") {
+        return;
+      }
+
+      // Check if the submit button is disabled before submitting
       const submitButton = form?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
       if (submitButton?.disabled) {
         return;
@@ -1049,34 +1069,54 @@ export const PromptInputTextarea = ({
     }
   };
 
+  // Browsers without field-sizing keep the same growth: the field takes its
+  // content height at once, and the frame around it springs to that height.
+  const value = controller ? controller.textInput.value : props.value;
+  useLayoutEffect(() => {
+    const field = content.current?.querySelector("textarea");
+    if (!field) return;
+    fitContent(field);
+    const onReset = () => requestAnimationFrame(() => fitContent(field));
+    field.form?.addEventListener("reset", onReset);
+    return () => field.form?.removeEventListener("reset", onReset);
+  }, [content, value]);
+
   const controlledProps = controller
     ? {
         value: controller.textInput.value,
         onChange: (e: ChangeEvent<HTMLTextAreaElement>) => {
           controller.textInput.setInput(e.currentTarget.value);
+          fitContent(e.currentTarget);
           onChange?.(e);
         },
       }
     : {
-        onChange,
+        onChange: (e: ChangeEvent<HTMLTextAreaElement>) => {
+          fitContent(e.currentTarget);
+          onChange?.(e);
+        },
       };
 
   return (
-    <InputGroupTextarea
-      className={cn(
-        "ai-prompt-textarea field-sizing-content max-h-48 min-h-24 px-4 py-4 text-[14px] leading-relaxed",
-        className,
-      )}
-      aria-label="Message"
-      name="message"
-      onCompositionEnd={() => setIsComposing(false)}
-      onCompositionStart={() => setIsComposing(true)}
-      onKeyDown={handleKeyDown}
-      onPaste={handlePaste}
-      placeholder={placeholder}
-      {...props}
-      {...controlledProps}
-    />
+    <motion.div data-slot="prompt-input-textarea-frame" className="ai-prompt-textarea-frame w-full" {...frame}>
+      <div ref={content}>
+        <InputGroupTextarea
+          className={cn(
+            "ai-prompt-textarea field-sizing-content max-h-48 min-h-16 p-3 text-[14px] leading-[1.5] md:text-[14px]",
+            className,
+          )}
+          aria-label="Message"
+          name="message"
+          onCompositionEnd={() => setIsComposing(false)}
+          onCompositionStart={() => setIsComposing(true)}
+          onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
+          placeholder={placeholder}
+          {...props}
+          {...controlledProps}
+        />
+      </div>
+    </motion.div>
   );
 };
 
@@ -1084,7 +1124,7 @@ export type PromptInputHeaderProps = Omit<ComponentProps<typeof InputGroupAddon>
 
 export const PromptInputHeader = ({ className, ...props }: PromptInputHeaderProps) => (
   <InputGroupAddon
-    align="block-end"
+    align="block-start"
     data-slot="prompt-input-header"
     className={cn("order-first flex-wrap gap-1 pb-0", className)}
     {...props}
@@ -1169,7 +1209,13 @@ export type PromptInputActionMenuTriggerProps = PromptInputButtonProps;
 
 export const PromptInputActionMenuTrigger = ({ className, children, ...props }: PromptInputActionMenuTriggerProps) => (
   <DropdownMenuTrigger asChild>
-    <PromptInputButton aria-label="Add attachments" className={className} {...props}>
+    <PromptInputButton
+      aria-label="Add attachments"
+      variant="outline"
+      size="icon-sm"
+      className={cn("rounded-full", className)}
+      {...props}
+    >
       {children ?? <PlusIcon aria-hidden className="size-4" />}
     </PromptInputButton>
   </DropdownMenuTrigger>
@@ -1220,15 +1266,15 @@ export const PromptInputSubmit = ({
       : state === "streaming"
         ? SquareIcon
         : state === "error"
-          ? IconAlertCircle
-          : CornerDownLeftIcon;
+          ? RetryIcon
+          : ArrowUpIcon;
 
   return (
     <InputGroupButton
       aria-label={label}
       data-slot="prompt-input-submit"
       data-status={state}
-      className={cn("ai-prompt-submit relative shrink-0 overflow-hidden rounded-lg", className)}
+      className={cn("ai-prompt-submit relative shrink-0 rounded-full", className)}
       size={size}
       type={isGenerating && onStop ? "button" : "submit"}
       onClick={(event) => {
@@ -1243,26 +1289,35 @@ export const PromptInputSubmit = ({
       {...props}
     >
       {children ?? (
+        // Both icons share one cell, so the outgoing one fades while the next one springs in.
         <span className="grid size-4 place-items-center" aria-hidden="true">
-          <AnimatePresence initial={false} mode="popLayout">
+          <AnimatePresence initial={false}>
             <motion.span
               key={state}
               className="col-start-1 row-start-1 flex"
-              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 5, scale: 0.8 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
+              initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.5 }}
+              animate={{
+                opacity: 1,
+                scale: 1,
+                transition: reduced
+                  ? { duration: duration.quick }
+                  : { ...spring.snappy, opacity: { duration: 0.1, ease: "linear" } },
+              }}
               exit={
                 reduced
-                  ? { opacity: 0 }
+                  ? { opacity: 0, transition: { duration: duration.instant } }
                   : {
                       opacity: 0,
-                      y: -4,
-                      scale: 0.9,
+                      scale: 0.5,
                       transition: { ...spring.exit, opacity: { duration: duration.instant, ease: leave } },
                     }
               }
-              transition={reduced ? { duration: duration.instant } : spring.snappy}
             >
-              <Icon aria-hidden className={cn("size-4", state === "submitted" && "ai-prompt-pending")} />
+              <Icon
+                aria-hidden
+                data-slot={state === "submitted" ? "spinner" : undefined}
+                className={state === "streaming" ? "size-3.5" : "size-4"}
+              />
             </motion.span>
           </AnimatePresence>
         </span>
@@ -1404,7 +1459,7 @@ export const PromptInputSpeechButton = ({
 
   return (
     <PromptInputButton
-      className={cn("ai-prompt-speech relative", isListening && "bg-accent-soft text-link", className)}
+      className={cn("ai-prompt-speech relative", className)}
       aria-label={isListening ? "Stop recording" : "Start recording"}
       aria-pressed={isListening}
       disabled={!recognition}
@@ -1426,8 +1481,8 @@ export const PromptInputSelectTrigger = ({ className, size = "sm", ...props }: P
   <SelectTrigger
     size={size}
     className={cn(
-      "ai-prompt-select-trigger h-8 min-w-0 shrink-0 rounded-full border border-border bg-tint px-2.5 text-[13px] font-medium text-foreground shadow-none",
-      "hover:bg-tint hover:text-foreground aria-expanded:bg-tint aria-expanded:text-foreground",
+      "ai-prompt-select-trigger h-[32px] min-w-0 shrink rounded-full bg-surface px-3 text-[13px] font-medium text-foreground data-[size=sm]:h-[32px]",
+      "hover:bg-hover aria-expanded:bg-hover dark:bg-surface dark:hover:bg-hover",
       className,
     )}
     {...props}
@@ -1483,7 +1538,7 @@ export const PromptInputTab = ({ className, ...props }: PromptInputTabProps) => 
 export type PromptInputTabLabelProps = HTMLAttributes<HTMLHeadingElement>;
 
 export const PromptInputTabLabel = ({ className, ...props }: PromptInputTabLabelProps) => (
-  <h3 className={cn("mb-2 px-3 font-medium text-muted-foreground text-xs", className)} {...props} />
+  <h3 className={cn("mb-2 px-3 font-medium text-muted-foreground text-[12px]", className)} {...props} />
 );
 
 export type PromptInputTabBodyProps = HTMLAttributes<HTMLDivElement>;

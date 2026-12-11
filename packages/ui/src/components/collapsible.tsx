@@ -44,7 +44,7 @@ export function DisclosureBody({ open, className, children }: { open: boolean; c
     observer.observe(content.current)
     return () => observer.disconnect()
   }, [])
-  return <motion.div data-slot="disclosure-body" initial={false} animate={{ height: open ? height : 0, opacity: open ? 1 : 0 }} transition={{ height: reduced ? { duration: 0 } : open && !shrinking ? spring.smooth : spring.exit, opacity: { duration: open ? duration.quick : duration.instant, ease: open ? "linear" : leave } }} onAnimationComplete={() => setSettled(true)} style={{ overflow: open && settled ? "visible" : "hidden" }} inert={!open} aria-hidden={!open}>
+  return <motion.div data-slot="disclosure-body" initial={false} animate={{ height: open ? height : 0, opacity: open ? 1 : 0 }} transition={{ height: reduced ? { duration: 0 } : open && !shrinking ? spring.smooth : spring.exit, opacity: { duration: open ? duration.quick : duration.instant, ease: open ? "linear" : leave } }} onAnimationComplete={() => setSettled(true)} style={{ overflow: open && settled ? "visible" : "hidden" }} inert={!open} aria-hidden={open ? undefined : true}>
     <div ref={content} className={className}><InsideDisclosureContext.Provider value>{children}</InsideDisclosureContext.Provider></div>
   </motion.div>
 }

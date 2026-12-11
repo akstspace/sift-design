@@ -42,8 +42,42 @@ export default [
     video: {
       duration: 1000,
       trigger: async (page) => {
-        await page.getByRole("button", { name: "Remove Herb bench.svg from grid view", exact: true }).click();
+        // The same file shows in all three views; the first button is the grid one.
+        await page.getByRole("button", { name: "Remove Herb bench.svg", exact: true }).first().click();
       },
+    },
+  },
+  {
+    // The removed row fades on the shorter exit while the rows below and the frame close the gap together.
+    name: "ai-attachments-remove-list",
+    path,
+    clip: clip("attachments"),
+    prepare: scrollTo("attachments"),
+    filmstrip: {
+      frames: [0, 40, 80, 140, 220, 320],
+      trigger: async (page) => {
+        await page.getByRole("button", { name: "Remove Market list.txt", exact: true }).last().click();
+      },
+    },
+  },
+  {
+    name: "ai-attachments-empty",
+    path,
+    clip: clip("attachments"),
+    prepare: async (page) => {
+      await scrollTo("attachments")(page);
+      await page.getByRole("button", { name: "Remove all files", exact: true }).click();
+      await page.waitForTimeout(500);
+    },
+  },
+  {
+    // The preview card opens outside the specimen, so this shot uses the window.
+    name: "ai-attachments-preview",
+    path,
+    prepare: async (page) => {
+      await scrollTo("attachments")(page);
+      await page.getByRole("button", { name: "Preview Herb bench.svg", exact: true }).first().hover();
+      await page.waitForTimeout(600);
     },
   },
   {

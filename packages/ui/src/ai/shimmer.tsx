@@ -5,18 +5,20 @@ export type TextShimmerProps = {
   children: string;
   as?: ElementType;
   className?: string;
+  /** Seconds for one sweep. Leave it out for the shared 2s sweep. */
   duration?: number;
+  /** Pixels of highlight per character. Leave it out for the shared band width. */
   spread?: number;
 };
 
-const ShimmerComponent = ({ children, as: Component = "p", className, duration = 2, spread = 2 }: TextShimmerProps) => (
+const ShimmerComponent = ({ children, as: Component = "p", className, duration, spread }: TextShimmerProps) => (
   <Component
     data-slot="ai-shimmer"
-    className={cn("ai-shimmer relative inline-block text-[14px] text-muted-foreground", className)}
+    className={cn("shimmer inline-block text-[14px] text-muted-foreground", className)}
     style={
       {
-        "--shimmer-duration": `${Math.max(0.1, duration)}s`,
-        "--shimmer-spread": `${Math.max(0, children.length * spread)}px`,
+        "--shimmer-duration": duration === undefined ? undefined : `${Math.max(0.1, duration)}s`,
+        "--shimmer-spread": spread === undefined ? undefined : `${Math.max(0, children.length * spread)}px`,
       } as CSSProperties
     }
   >
@@ -24,5 +26,5 @@ const ShimmerComponent = ({ children, as: Component = "p", className, duration =
   </Component>
 );
 
-// The element type remains stable across streamed text updates. No motion.create in render.
+// The element type stays stable while streamed text changes, so the sweep never restarts.
 export const Shimmer = memo(ShimmerComponent);

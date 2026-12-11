@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
-import { IconPlayerPlay, IconRefresh } from "@tabler/icons-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@sift-design/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@sift-design/ui/collapsible";
+import { Switch } from "@sift-design/ui/switch";
 import {
   Terminal,
   TerminalActions,
@@ -20,24 +19,20 @@ import {
   StackTraceError,
   StackTraceErrorMessage,
   StackTraceErrorType,
-  StackTraceExpandButton,
   StackTraceFrames,
   StackTraceHeader,
 } from "@sift-design/ui/ai/stack-trace";
 import {
   Test,
-  TestDuration,
   TestError,
   TestErrorMessage,
   TestErrorStack,
-  TestName,
   TestResults,
   TestResultsContent,
   TestResultsDuration,
   TestResultsHeader,
   TestResultsProgress,
   TestResultsSummary,
-  TestStatus,
   TestSuite,
   TestSuiteContent,
   TestSuiteName,
@@ -45,121 +40,127 @@ import {
 } from "@sift-design/ui/ai/test-results";
 import { SpecimenItem } from "../../frame";
 
-const trace = `TypeError: Cannot read properties of undefined (reading 'moisture')
-    at needsWater (larkspur/src/irrigation/needs-water.ts:18:24)
-    at planWatering (larkspur/src/irrigation/plan.ts:42:12)
-    at testMissingSensor (larkspur/tests/irrigation.test.ts:67:9)
-    at runTest (larkspur/node_modules/test-runner/runner.js:204:16)
-    at processTicksAndRejections (node:internal/process/task_queues:95:5)`;
-const lines = [
-  "\u001b[2m$ npm test\u001b[0m\n",
-  "\n> larkspur@0.8.2 test\n> test-runner run\n\n",
-  "\u001b[1m RUN \u001b[0m larkspur / Fernbrook Greenhouse\n\n",
-  "\u001b[32mPASS\u001b[0m tests/seedlings.test.ts  \u001b[2m3 tests · 124ms\u001b[0m\n",
-  "\u001b[31mFAIL\u001b[0m tests/irrigation.test.ts  \u001b[2m3 tests · 186ms\u001b[0m\n",
-  "  \u001b[32m✓\u001b[0m waters dry seedling trays\n",
-  "  \u001b[32m✓\u001b[0m keeps wet trays unchanged\n",
-  "  \u001b[31m×\u001b[0m handles a missing sensor\n",
-  "\u001b[33mSKIP\u001b[0m tests/forecast.test.ts  \u001b[2m1 test\u001b[0m\n\n",
-  "\u001b[31mTypeError: Cannot read properties of undefined (reading 'moisture')\u001b[0m\n",
-  "  at needsWater (src/irrigation/needs-water.ts:18:24)\n\n",
-  "Tests  \u001b[32m5 passed\u001b[0m · \u001b[31m1 failed\u001b[0m · \u001b[33m1 skipped\u001b[0m\n",
-  "Time   310ms\n\u001b[2mProcess exited with code 1\u001b[0m\n",
+/* Terminal: the schedule check for John Smith's zone 4 change. */
+
+const command = "larkspur schedule check";
+const dim = (text: string) => `\u001b[2m${text}\u001b[0m`;
+const ok = "\u001b[32mok\u001b[0m";
+const passingRun = [
+  dim("> larkspur-scheduler 2.4.0: schedule check"),
+  dim("> schedule-check --site fernbrook"),
+  "",
+  "\u001b[1mChecking the Fernbrook schedule\u001b[0m",
+  `zone 1  propagation  06:00   8m  ${ok}`,
+  `zone 2  seedlings    06:10   6m  ${ok}`,
+  `zone 3  peppers      06:18  12m  ${ok}`,
+  `zone 4  herbs        06:32  12m  ${ok}`,
+  `zone 5  shade house  06:46   9m  ${ok}`,
+  "",
+  "Valve 4 opens at 06:32 and closes at 06:44.",
+  "No overlaps. Line pressure stays above 2.1 bar.",
+  "",
+  "Checked 5 zones in 0.41s",
 ];
-const summary = { passed: 5, failed: 1, skipped: 1, total: 7, duration: 310 };
+const failingRun = [
+  ...passingRun.slice(0, 7),
+  "zone 4  herbs        06:32  16m  \u001b[31mfail\u001b[0m",
+  `zone 5  shade house  06:46   9m  ${ok}`,
+  "",
+  "\u001b[31m1 problem:\u001b[0m zone 4 closes at 06:48, after zone 5 opens at 06:46.",
+  "Two open valves drop line pressure to 1.4 bar.",
+  "",
+  "Checked 5 zones in 0.43s",
+];
+const runs = {
+  pass: { lines: passingRun, exitCode: 0 },
+  fail: { lines: failingRun, exitCode: 1 },
+};
+type RunKind = keyof typeof runs;
 
 function TerminalDemo() {
-  const [count, setCount] = useState(lines.length);
+  const [kind, setKind] = useState<RunKind>("pass");
+  const [count, setCount] = useState(passingRun.length);
   const [streaming, setStreaming] = useState(false);
-  const [feedback, setFeedback] = useState("");
+  const lines = runs[kind].lines;
   useEffect(() => {
     if (!streaming) return;
-    const timer = window.setInterval(() => setCount((value) => Math.min(value + 1, lines.length)), 220);
-    return () => window.clearInterval(timer);
-  }, [streaming]);
-  useEffect(() => {
-    if (count === lines.length) setStreaming(false);
-  }, [count]);
-  const replay = () => {
+    if (count >= lines.length) {
+      setStreaming(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setCount((value) => value + 1), count === 0 ? 420 : 170);
+    return () => window.clearTimeout(timer);
+  }, [streaming, count, lines.length]);
+  const run = (next: RunKind) => {
+    setKind(next);
     setCount(0);
     setStreaming(true);
-    setFeedback("");
   };
-  const clear = () => {
-    setStreaming(false);
-    setCount(0);
-    setFeedback("Output cleared. Replay the run to show output.");
-  };
+  const output = count ? lines.slice(0, count).join("\n") + "\n" : "";
+  const exitCode = count === lines.length ? runs[kind].exitCode : undefined;
   return (
-    <div className="w-full min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[13px] text-muted-foreground">
-          Irrigation checks{" "}
-          <span className="mx-1" aria-hidden="true">
-            /
-          </span>{" "}
-          <span className="font-mono text-[12px]">larkspur</span>
-        </p>
-        <Button variant="outline" size="sm" onClick={replay}>
-          <IconPlayerPlay aria-hidden="true" size={14} />
-          Replay test run
+    <div className="flex w-full min-w-0 flex-col gap-4">
+      <Terminal
+        output={output}
+        isStreaming={streaming}
+        command={command}
+        exitCode={exitCode}
+        defaultOpen
+        onClear={() => {
+          setStreaming(false);
+          setCount(0);
+        }}
+      >
+        <TerminalHeader>
+          <TerminalTitle />
+          <TerminalStatus />
+          <TerminalActions>
+            <TerminalCopyButton />
+            <TerminalClearButton />
+          </TerminalActions>
+        </TerminalHeader>
+        <TerminalContent />
+      </Terminal>
+      <p aria-live="polite" className="sr-only">
+        {streaming
+          ? "Running the schedule check."
+          : exitCode === 0
+            ? "The schedule check passed."
+            : exitCode
+              ? `The schedule check failed with code ${exitCode}.`
+              : "The output is clear."}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" disabled={streaming} onClick={() => run("pass")}>
+          Run the check
+        </Button>
+        <Button size="sm" variant="ghost" disabled={streaming} onClick={() => run("fail")}>
+          Run with an overlap
         </Button>
       </div>
-      <Terminal output={lines.slice(0, count).join("")} isStreaming={streaming} onClear={clear}>
-        <TerminalHeader>
-          <TerminalTitle>
-            <span className="font-mono text-[12px]">npm test</span>
-          </TerminalTitle>
-          <div className="flex items-center gap-2">
-            <TerminalStatus />
-            {!streaming && (
-              <span className="text-[12px] text-muted-foreground">{count ? "Exited · code 1" : "Ready"}</span>
-            )}
-            <TerminalActions>
-              <TerminalCopyButton
-                onCopy={() => setFeedback("Terminal output copied.")}
-                onError={() => setFeedback("Could not copy output. Select the text to copy it.")}
-              />
-              <TerminalClearButton />
-            </TerminalActions>
-          </div>
-        </TerminalHeader>
-        <TerminalContent className="h-[340px]">
-          {!count && !streaming ? (
-            <p className="text-muted-foreground">No output. Replay the test run to begin.</p>
-          ) : undefined}
-        </TerminalContent>
-      </Terminal>
-      <p role="status" className="min-h-5 text-[12px] text-muted-foreground">
-        {feedback ||
-          (streaming
-            ? "Receiving test output."
-            : count
-              ? "One test failed. Review the stack trace and test results below."
-              : "No test run is active.")}
-      </p>
     </div>
   );
 }
 
+/* Stack trace: the failing case from the test run below. */
+
+const stack = `TypeError: Cannot read properties of undefined (reading 'opensAt')
+    at nextCloseTime (src/irrigation/zone-4-schedule.ts:14:26)
+    at planValveCycle (src/irrigation/valve-timing.ts:15:20)
+    at Object.<anonymous> (tests/zone-4-schedule.test.ts:15:19)
+    at runTest (node_modules/test-runner/dist/run.js:211:16)
+    at drainQueue (internal/process/task_queues.js:95:5)`;
+
 function StackDemo() {
+  const id = useId();
   const [internal, setInternal] = useState(true);
-  const [feedback, setFeedback] = useState("Select a source path to inspect its location.");
+  const [opened, setOpened] = useState("");
   return (
-    <div className="w-full min-w-0 space-y-3">
-      <label className="inline-flex items-center gap-2 text-[13px] text-muted-foreground">
-        <input
-          type="checkbox"
-          checked={internal}
-          onChange={(event) => setInternal(event.target.checked)}
-          className="size-4 accent-primary"
-        />
-        Show internal frames
-      </label>
+    <div className="flex w-full min-w-0 flex-col gap-4">
       <StackTrace
-        trace={trace}
+        trace={stack}
         defaultOpen
-        onFilePathClick={(path, line, column) => setFeedback(`Selected ${path}, line ${line}, column ${column}.`)}
+        onFilePathClick={(path, line, column) => setOpened(`Opened ${path} at line ${line}, column ${column}.`)}
       >
         <StackTraceHeader>
           <StackTraceError>
@@ -167,87 +168,177 @@ function StackDemo() {
             <StackTraceErrorMessage />
           </StackTraceError>
           <StackTraceActions>
-            <StackTraceCopyButton
-              onCopy={() => setFeedback("Stack trace copied.")}
-              onError={() => setFeedback("Could not copy the stack trace. Select the text to copy it.")}
-            />
+            <StackTraceCopyButton />
           </StackTraceActions>
-          <StackTraceExpandButton />
         </StackTraceHeader>
         <StackTraceContent>
           <StackTraceFrames showInternalFrames={internal} />
         </StackTraceContent>
       </StackTrace>
-      <p role="status" className="break-words text-[12px] text-muted-foreground">
-        {feedback}
+      <p role="status" className="min-h-5 text-[12.5px] text-muted-foreground">
+        {opened || "Select a file path to open it at that line."}
       </p>
+      <div className="flex items-center gap-2">
+        <Switch id={`${id}-internal`} checked={internal} onCheckedChange={setInternal} />
+        <label htmlFor={`${id}-internal`} className="text-[13px] font-[550]">
+          Show internal frames
+        </label>
+      </div>
     </div>
   );
 }
 
+/* Test results: the irrigation scheduler suite, with one failing case. */
+
+type Outcome = "passed" | "failed" | "skipped";
+type Case = { name: string; outcome: Outcome; duration?: number; error?: boolean };
+const suites: { name: string; cases: Case[] }[] = [
+  {
+    name: "tests/valve-timing.test.ts",
+    cases: [
+      { name: "opens valve 4 at 06:32", outcome: "passed", duration: 38 },
+      { name: "closes valve 4 after 12 minutes", outcome: "passed", duration: 41 },
+      { name: "keeps line pressure above 2 bar", outcome: "passed", duration: 27 },
+    ],
+  },
+  {
+    name: "tests/zone-4-schedule.test.ts",
+    cases: [
+      { name: "replaces the old zone 4 slots", outcome: "passed", duration: 52 },
+      { name: "skips watering after 6 mm of rain", outcome: "passed", duration: 47 },
+      { name: "closes valve 4 after a rain delay", outcome: "failed", duration: 113, error: true },
+      { name: "closes at 06:44", outcome: "passed", duration: 31 },
+    ],
+  },
+  {
+    name: "tests/forecast.test.ts",
+    cases: [{ name: "uses the forecast when it is available", outcome: "skipped" }],
+  },
+];
+const allCases = suites.flatMap((suite) => suite.cases);
+const failingSuite = suites.findIndex((suite) => suite.cases.some((test) => test.outcome === "failed"));
+
+const count = (cases: Case[], outcome: Outcome) => cases.filter((test) => test.outcome === outcome).length;
+
 function TestDemo() {
-  const [reset, setReset] = useState(0);
+  const [done, setDone] = useState(allCases.length);
+  const [runOpen, setRunOpen] = useState(true);
+  const [openSuites, setOpenSuites] = useState<Set<number>>(new Set([failingSuite]));
+  const running = done < allCases.length;
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setTimeout(() => setDone((value) => value + 1), done === 0 ? 480 : 300);
+    return () => window.clearTimeout(timer);
+  }, [running, done]);
+  // When a run ends, open the suites that have a failure, as at first load.
+  useEffect(() => {
+    if (running) wasRunning.current = true;
+    else if (wasRunning.current) {
+      wasRunning.current = false;
+      setOpenSuites(new Set([failingSuite]));
+    }
+  }, [running]);
+  const finished = allCases.slice(0, done);
+  const summary = {
+    passed: count(finished, "passed"),
+    failed: count(finished, "failed"),
+    skipped: count(finished, "skipped"),
+    total: allCases.length,
+    duration: running ? undefined : finished.reduce((sum, test) => sum + (test.duration ?? 0), 0),
+  };
+  let offset = 0;
   return (
-    <div className="w-full min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[13px] text-muted-foreground">Missing sensor coverage</p>
-        <Button size="sm" variant="ghost" onClick={() => setReset((value) => value + 1)}>
-          <IconRefresh aria-hidden="true" size={14} />
-          Reset details
-        </Button>
-      </div>
-      <TestResults summary={summary} key={reset}>
+    <div className="flex w-full min-w-0 flex-col gap-4">
+      <TestResults summary={summary} isRunning={running} open={runOpen} onOpenChange={setRunOpen}>
         <TestResultsHeader>
           <TestResultsSummary />
           <TestResultsDuration />
         </TestResultsHeader>
         <TestResultsContent>
-          <TestResultsProgress className="mb-4" />
-          <TestSuite name="tests/irrigation.test.ts" status="failed" defaultOpen>
-            <TestSuiteName />
-            <TestSuiteStats passed={2} failed={1} className="px-1 pb-2" />
-            <TestSuiteContent>
-              <Test name="waters dry seedling trays" status="passed" duration={42} />
-              <Test name="keeps wet trays unchanged" status="passed" duration={31} />
-              <Test name="handles a missing sensor" status="failed" duration={113}>
-                <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
-                  <TestStatus />
-                  <TestName />
-                  <TestDuration />
-                </div>
-                <Collapsible className="w-full">
-                  <CollapsibleTrigger className="rounded-sm text-[12px] font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">
-                    Error details
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <TestError>
-                      <TestErrorMessage>Cannot read properties of undefined (reading 'moisture')</TestErrorMessage>
-                      <TestErrorStack>{`18 | return sensor.moisture < threshold;\n                   ^\nExpected: no watering when a sensor is missing\nReceived: TypeError\n\nat needsWater (src/irrigation/needs-water.ts:18:24)`}</TestErrorStack>
-                    </TestError>
-                  </CollapsibleContent>
-                </Collapsible>
-              </Test>
-            </TestSuiteContent>
-          </TestSuite>
-          <TestSuite name="tests/seedlings.test.ts" status="passed">
-            <TestSuiteName />
-            <TestSuiteContent>
-              <Test name="assigns trays to a greenhouse" status="passed" duration={48} />
-              <Test name="keeps propagation dates" status="passed" duration={35} />
-              <Test name="labels lavender plugs" status="passed" duration={41} />
-            </TestSuiteContent>
-          </TestSuite>
-          <TestSuite name="tests/forecast.test.ts" status="skipped">
-            <TestSuiteName />
-            <TestSuiteContent>
-              <Test name="uses the forecast when available" status="skipped" />
-              <p className="px-1 pb-3 text-[12px] text-muted-foreground">
-                Skipped because this fixture has no forecast data.
-              </p>
-            </TestSuiteContent>
-          </TestSuite>
+          <TestResultsProgress />
+          {suites.map((suite, index) => {
+            const start = offset;
+            offset += suite.cases.length;
+            // A runner reports a file once it starts.
+            if (done < start) return null;
+            const cases = suite.cases.slice(0, Math.max(0, done - start));
+            const suiteDone = cases.length === suite.cases.length;
+            const status = !suiteDone
+              ? "running"
+              : count(cases, "failed")
+                ? "failed"
+                : count(cases, "passed")
+                  ? "passed"
+                  : "skipped";
+            return (
+              <TestSuite
+                key={suite.name}
+                name={suite.name}
+                status={status}
+                open={openSuites.has(index)}
+                onOpenChange={(open) =>
+                  setOpenSuites((current) => {
+                    const next = new Set(current);
+                    if (open) next.add(index);
+                    else next.delete(index);
+                    return next;
+                  })
+                }
+              >
+                <TestSuiteName />
+                <TestSuiteStats
+                  passed={count(cases, "passed")}
+                  failed={count(cases, "failed")}
+                  skipped={count(cases, "skipped")}
+                />
+                <TestSuiteContent>
+                  {suite.cases.map((test, caseIndex) => {
+                    const outcome = caseIndex < cases.length ? test.outcome : "running";
+                    if (caseIndex > cases.length) return null;
+                    return (
+                      <Test
+                        key={test.name}
+                        name={test.name}
+                        status={outcome}
+                        duration={outcome === "running" ? undefined : test.duration}
+                      >
+                        {test.error && outcome === "failed" && (
+                          <TestError>
+                            <TestErrorMessage>
+                              TypeError: Cannot read properties of undefined (reading 'opensAt')
+                            </TestErrorMessage>
+                            <TestErrorStack>
+                              {`at nextCloseTime (src/irrigation/zone-4-schedule.ts:14:26)\nat planValveCycle (src/irrigation/valve-timing.ts:15:20)\nat tests/zone-4-schedule.test.ts:15:19`}
+                            </TestErrorStack>
+                          </TestError>
+                        )}
+                      </Test>
+                    );
+                  })}
+                </TestSuiteContent>
+              </TestSuite>
+            );
+          })}
         </TestResultsContent>
       </TestResults>
+      <p aria-live="polite" className="sr-only">
+        {running ? "Running the scheduler tests." : `Tests finished. ${summary.failed} failed.`}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={running}
+          onClick={() => {
+            setOpenSuites(new Set());
+            setRunOpen(true);
+            setDone(0);
+          }}
+        >
+          Run the tests again
+        </Button>
+      </div>
     </div>
   );
 }
@@ -257,21 +348,21 @@ export default function TerminalExamples() {
     <>
       <SpecimenItem
         name="Terminal"
-        note="Read command output as it arrives. Replay streams one run; clear stops it and removes the output."
+        note="A command the agent runs. Output streams in without animation, the block grows on a spring and stays on the newest line."
         wide
       >
         <TerminalDemo />
       </SpecimenItem>
       <SpecimenItem
         name="Stack trace"
-        note="Inspect the source of an error. Frame details open and close with the shared disclosure spring."
+        note="A failed call and its frames. The line opens on the shared disclosure spring; your own frames stand out from internal ones."
         wide
       >
         <StackDemo />
       </SpecimenItem>
       <SpecimenItem
         name="Test results"
-        note="Review test outcomes and durations. Expand a suite or the failed test to inspect its error."
+        note="A test run with its suites. Suites with a failure open when the run ends, and the failing case shows its error."
         wide
       >
         <TestDemo />

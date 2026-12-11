@@ -67,3 +67,98 @@ for (const mobile of [false, true]) for (const [name, group, trigger] of recordi
   });
 }
 export default shots;
+
+// Questionnaire: every state, the question change, its reversal, and reduced motion.
+const questionnaire = '[data-specimen="questionnaire"]';
+const inQuestionnaire = (page) => page.locator(questionnaire);
+const questionnaireNext = (page) =>
+  page.locator(`${questionnaire} :is([data-slot="questionnaire-next"], [data-slot="questionnaire-submit"]):not([hidden])`).click();
+const answerSize = async (page) => {
+  await focus("questionnaire")(page);
+  await inQuestionnaire(page).getByRole("radio", { name: /^9 cm/ }).check();
+};
+const toLastQuestion = async (page) => {
+  await answerSize(page);
+  await questionnaireNext(page);
+  await inQuestionnaire(page).getByRole("radio", { name: /^2,000 pots/ }).check();
+  await questionnaireNext(page);
+  await inQuestionnaire(page).getByRole("checkbox", { name: "Wednesday 11 November" }).check();
+  await inQuestionnaire(page).getByRole("checkbox", { name: "Thursday 12 November" }).check();
+  await page.waitForTimeout(400);
+};
+for (const theme of ["light", "dark"]) {
+  shots.push({ name: `controls-questionnaire-${theme}`, path, theme, clip: questionnaire, prepare: answerSize });
+  shots.push({ name: `controls-questionnaire-multiple-${theme}`, path, theme, clip: questionnaire, prepare: toLastQuestion });
+}
+shots.push(
+  {
+    name: "controls-questionnaire-mobile",
+    path,
+    viewport: { width: 390, height: 900 },
+    clip: questionnaire,
+    prepare: async (page) => {
+      await toLastQuestion(page);
+      await questionnaireNext(page);
+      await page.waitForTimeout(400);
+    },
+  },
+  {
+    name: "controls-questionnaire-error",
+    path,
+    clip: questionnaire,
+    prepare: async (page) => {
+      await answerSize(page);
+      await questionnaireNext(page);
+      await page.waitForTimeout(400);
+      await questionnaireNext(page);
+      await inQuestionnaire(page).locator("[data-slot=questionnaire-error]:not([hidden])").waitFor();
+      await page.waitForTimeout(400);
+    },
+  },
+  {
+    name: "controls-questionnaire-submitted",
+    path,
+    clip: questionnaire,
+    prepare: async (page) => {
+      await toLastQuestion(page);
+      await questionnaireNext(page);
+      await page.waitForTimeout(400);
+      await inQuestionnaire(page).getByRole("button", { name: "Skip", exact: true }).click();
+      await inQuestionnaire(page).getByText("Answers sent to the assistant").waitFor();
+      await page.waitForTimeout(400);
+    },
+  },
+  {
+    name: "controls-questionnaire-next",
+    path,
+    clip: questionnaire,
+    prepare: answerSize,
+    filmstrip: { trigger: questionnaireNext, frames: [0, 40, 80, 140, 220, 320, 480] },
+  },
+  {
+    name: "controls-questionnaire-next-reduced",
+    path,
+    reduced: true,
+    clip: questionnaire,
+    prepare: answerSize,
+    filmstrip: { trigger: questionnaireNext, frames: [0, 40, 80, 140, 220] },
+  },
+  {
+    // Next, then Previous mid-motion: the first question turns around from where it is.
+    name: "controls-motion-questionnaire",
+    path,
+    viewport: { width: 960, height: 720 },
+    prepare: answerSize,
+    video: {
+      trigger: async (page) => {
+        await questionnaireNext(page);
+        await page.waitForTimeout(100);
+        await page.locator(`${questionnaire} [data-slot="questionnaire-previous"]:not([hidden])`).click();
+        await page.waitForTimeout(500);
+        await questionnaireNext(page);
+      },
+      duration: 1400,
+      width: 960,
+    },
+  },
+);

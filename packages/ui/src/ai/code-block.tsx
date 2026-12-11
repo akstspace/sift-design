@@ -1,4 +1,14 @@
 import { Button } from "@sift-design/ui/button";
+import {
+  CodeBlock as KitCodeBlock,
+  CodeBlockActions as KitCodeBlockActions,
+  CodeBlockContent as KitCodeBlockContent,
+  CodeBlockHeader as KitCodeBlockHeader,
+  CodeBlockLine as KitCodeBlockLine,
+  CodeBlockTitle as KitCodeBlockTitle,
+} from "@sift-design/ui/code-block";
+import { useHighlightedCode } from "@sift-design/ui/hooks/use-highlighted-code";
+import { loadHighlighter } from "@sift-design/ui/lib/highlighter";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@sift-design/ui/select";
 import { cn } from "cn";
 import {
@@ -6,7 +16,8 @@ import {
   createContext,
   type CSSProperties,
   type HTMLAttributes,
-  memo,
+  isValidElement,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -14,9 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { BundledLanguage, ShikiTransformer, ThemedToken } from "shiki";
-import { createCssVariablesTheme, createHighlighterCore, type HighlighterCore } from "shiki/core";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
+import type { BundledLanguage, ThemedToken } from "shiki";
 import { CopyStateIcon } from "./copy-icon";
 
 export type CodeBlockProps = HTMLAttributes<HTMLDivElement> & {
@@ -30,87 +39,83 @@ export interface TokenizedCode {
   bg: string;
 }
 const CodeBlockContext = createContext({ code: "", language: "text" });
-const theme = createCssVariablesTheme({ name: "kit-code", variablePrefix: "--code-", fontStyle: true });
-let highlighter: Promise<HighlighterCore> | undefined;
-const loadingLanguages = new Map<string, Promise<void>>();
-const languageLoaders = {
-  tsx: () => import("shiki/langs/tsx.mjs"),
-  typescript: () => import("shiki/langs/typescript.mjs"),
-  javascript: () => import("shiki/langs/javascript.mjs"),
-  json: () => import("shiki/langs/json.mjs"),
-  bash: () => import("shiki/langs/bash.mjs"),
-  css: () => import("shiki/langs/css.mjs"),
-  html: () => import("shiki/langs/html.mjs"),
-  python: () => import("shiki/langs/python.mjs"),
-  yaml: () => import("shiki/langs/yaml.mjs"),
-  diff: () => import("shiki/langs/diff.mjs"),
-  markdown: () => import("shiki/langs/markdown.mjs"),
-};
-const aliases: Record<string, string> = {
-  ts: "typescript",
-  js: "javascript",
-  sh: "bash",
-  shell: "bash",
-  py: "python",
-  yml: "yaml",
-  md: "markdown",
-};
 
-async function getHighlighter(language: BundledLanguage) {
-  highlighter ??= createHighlighterCore({ themes: [theme], langs: [], engine: createJavaScriptRegexEngine() });
-  const engine = await highlighter;
-  const lang = aliases[language] ?? language;
-  if (!engine.getLoadedLanguages().includes(lang)) {
-    if (!loadingLanguages.has(lang)) {
-      const load = async () => {
-        const loader = languageLoaders[lang as keyof typeof languageLoaders];
-        const grammar = loader ? await loader() : await (await import("shiki/langs")).bundledLanguages[language]?.();
-        if (!grammar) throw new Error(`Unsupported code language: ${language}`);
-        await engine.loadLanguage(grammar.default);
-      };
-      loadingLanguages.set(
-        lang,
-        load().catch((error) => {
-          loadingLanguages.delete(lang);
-          throw error;
-        }),
-      );
-    }
-    await loadingLanguages.get(lang);
-  }
-  return { engine, lang };
-}
 const createRawTokens = (code: string): TokenizedCode => ({
   fg: "inherit",
   bg: "transparent",
   tokens: code.split("\n").map((line) => (line ? [{ content: line, color: "inherit", offset: 0 }] : [])),
 });
-const tokensCache = new Map<string, TokenizedCode>();
-const subscribers = new Map<string, Set<(result: TokenizedCode) => void>>();
-const cacheKey = (code: string, language: BundledLanguage) => JSON.stringify([language, code]);
-const lineNumberTransformer: ShikiTransformer = {
-  name: "line-numbers",
-  line(node, line) {
-    node.children.unshift({
-      type: "element",
-      tagName: "span",
-      properties: { className: ["ai-code-line-number"], "aria-hidden": "true" },
-      children: [{ type: "text", value: String(line) }],
+
+// The shared highlighter returns one React node per line, each a list of
+// styled spans. Read them back into tokens for callers of the token API.
+const toTokenized = (code: string, lines: ReactNode[]): TokenizedCode => {
+  let offset = 0;
+  const rows = code.split("\n");
+  const tokens = lines.map((line, index) => {
+    const nodes = Array.isArray(line) ? line : [line];
+    const start = offset;
+    let position = start;
+    const row = nodes.flatMap((node): ThemedToken[] => {
+      const element = isValidElement<{ style?: CSSProperties; children?: ReactNode }>(node) ? node : undefined;
+      const content = element ? String(element.props.children ?? "") : typeof node === "string" ? node : "";
+      if (!content) return [];
+      const style = element?.props.style;
+      const token: ThemedToken = {
+        content,
+        offset: position,
+        color: typeof style?.color === "string" ? style.color : undefined,
+        htmlStyle: style
+          ? Object.fromEntries(
+              Object.entries(style).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+            )
+          : undefined,
+      };
+      position += content.length;
+      return [token];
     });
-  },
-};
-async function highlightHtml(code: string, language: BundledLanguage, numbered: boolean) {
-  const { engine, lang } = await getHighlighter(language);
-  const html = engine.codeToHtml(code, {
-    lang,
-    theme: "kit-code",
-    tabindex: false,
-    transformers: numbered ? [lineNumberTransformer] : [],
+    offset = start + (rows[index]?.length ?? 0) + 1;
+    return row;
   });
+  return { tokens, fg: "var(--code-foreground)", bg: "var(--code-background)" };
+};
+
+const escapeHtml = (value: string) =>
+  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const styleText = (token: ThemedToken) =>
+  Object.entries(token.htmlStyle ?? (token.color ? { color: token.color } : {}))
+    .map(([key, value]) => `${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}:${value}`)
+    .join(";");
+
+async function tokenize(code: string, language: string) {
+  const highlighter = await loadHighlighter(language);
+  return highlighter ? toTokenized(code, highlighter.highlight(code).lines) : createRawTokens(code);
+}
+
+// The earlier HTML result: one <pre> string, given twice for the light and dark slots it used to fill.
+async function highlightHtml(code: string, language: BundledLanguage, numbered: boolean) {
+  const { tokens, fg, bg } = await tokenize(code, language).catch(() => createRawTokens(code));
+  const lines = tokens.map(
+    (line, index) =>
+      `<span class="line">${numbered ? `<span class="ai-code-line-number" aria-hidden="true">${index + 1}</span>` : ""}${line
+        .map((token) => {
+          const style = styleText(token);
+          return `<span${style ? ` style="${escapeHtml(style)}"` : ""}>${escapeHtml(token.content)}</span>`;
+        })
+        .join("")}</span>`,
+  );
+  const html = `<pre class="shiki kit-code" style="background-color:${bg};color:${fg}"><code>${lines.join("\n")}</code></pre>`;
   return [html, html];
 }
 
-/** Current synchronous token API, with an explicit boolean overload for older HTML consumers. */
+const tokensCache = new Map<string, TokenizedCode>();
+const subscribers = new Map<string, Set<(result: TokenizedCode) => void>>();
+const cacheKey = (code: string, language: BundledLanguage) => JSON.stringify([language, code]);
+
+/**
+ * Token API on the kit's shared highlighter (`@sift-design/ui/lib/highlighter`).
+ * Returns cached tokens at once, or null and calls `callback` when they are
+ * ready. An explicit boolean third argument returns the earlier HTML result.
+ */
 export function highlightCode(
   code: string,
   language: BundledLanguage,
@@ -134,11 +139,7 @@ export function highlightCode(
   const listeners = new Set<(result: TokenizedCode) => void>();
   if (callback) listeners.add(callback);
   subscribers.set(key, listeners);
-  getHighlighter(language)
-    .then(({ engine, lang }) => {
-      const result = engine.codeToTokens(code, { lang, theme: "kit-code" });
-      return { tokens: result.tokens, fg: result.fg ?? "inherit", bg: result.bg ?? "transparent" };
-    })
+  tokenize(code, language)
     .catch(() => createRawTokens(code))
     .then((result) => {
       // Bound retained source data and use the full source key to avoid same-length collisions.
@@ -150,90 +151,31 @@ export function highlightCode(
   return null;
 }
 
-const CodeBlockBody = memo(function CodeBlockBody({
-  tokenized,
-  showLineNumbers,
-}: {
-  tokenized: TokenizedCode;
-  showLineNumbers: boolean;
-}) {
-  return (
-    <pre style={{ color: tokenized.fg, backgroundColor: tokenized.bg }}>
-      <code>
-        {tokenized.tokens.map((line, index, lines) => (
-          <span className="line" key={index}>
-            {showLineNumbers && (
-              <span className="ai-code-line-number" aria-hidden="true">
-                {index + 1}
-              </span>
-            )}
-            {line.map((token, tokenIndex) => (
-              <span
-                key={tokenIndex}
-                style={
-                  {
-                    color: token.color,
-                    backgroundColor: token.bgColor,
-                    fontStyle: token.fontStyle && token.fontStyle & 1 ? "italic" : undefined,
-                    fontWeight: token.fontStyle && token.fontStyle & 2 ? "bold" : undefined,
-                    textDecoration: token.fontStyle && token.fontStyle & 4 ? "underline" : undefined,
-                    ...token.htmlStyle,
-                  } as CSSProperties
-                }
-              >
-                {token.content}
-              </span>
-            ))}
-            {index < lines.length - 1 ? "\n" : ""}
-          </span>
-        ))}
-      </code>
-    </pre>
-  );
-});
-
 export type CodeBlockContainerProps = HTMLAttributes<HTMLDivElement> & { language: string };
-export const CodeBlockContainer = ({ language, className, style, ...props }: CodeBlockContainerProps) => (
-  <div
-    data-slot="code-block"
-    data-language={language}
-    className={cn(
-      "ai-code-block not-prose relative min-w-0 w-full overflow-hidden rounded-lg border bg-card text-foreground",
-      className,
-    )}
-    style={{ containIntrinsicSize: "auto 200px", contentVisibility: "auto", ...style }}
-    {...props}
-  />
+/** The kit Code Block frame, without source context. Copy actions need `CodeBlock`. */
+export const CodeBlockContainer = ({ language, className, ...props }: CodeBlockContainerProps) => (
+  <KitCodeBlock data-language={language} className={cn("ai-code-block not-prose", className)} {...props} />
 );
 
 export type CodeBlockContentProps = { code: string; language: BundledLanguage; showLineNumbers?: boolean };
+/**
+ * The source, highlighted by the kit's shared highlighter. Text shows at once
+ * and takes its colors when the language loads. Streamed code is tokenized one
+ * new line at a time. Languages the highlighter does not list stay plain text.
+ */
 export const CodeBlockContent = ({ code, language, showLineNumbers = false }: CodeBlockContentProps) => {
-  const rawTokens = useMemo(() => createRawTokens(code), [code]);
-  const syncTokens = useMemo(() => highlightCode(code, language) ?? rawTokens, [code, language, rawTokens]);
-  const [asyncResult, setAsyncResult] = useState<{ code: string; language: string; tokens: TokenizedCode }>();
-  useEffect(() => {
-    let active = true;
-    const callback = (tokens: TokenizedCode) => {
-      if (active) setAsyncResult({ code, language, tokens });
-    };
-    const cached = highlightCode(code, language, callback);
-    if (cached) callback(cached);
-    return () => {
-      active = false;
-      subscribers.get(cacheKey(code, language))?.delete(callback);
-    };
-  }, [code, language]);
-  const current = asyncResult?.code === code && asyncResult.language === language ? asyncResult.tokens : syncTokens;
+  const lines = useHighlightedCode(code, language);
   return (
-    <div
-      data-slot="code-block-content"
+    <KitCodeBlockContent
       className="ai-code-scroll"
+      lineNumbers={showLineNumbers}
       role="region"
       aria-label={`${language} code`}
-      tabIndex={0}
     >
-      <CodeBlockBody tokenized={current} showLineNumbers={showLineNumbers} />
-    </div>
+      {lines.map((line, index) => (
+        <KitCodeBlockLine key={index}>{line}</KitCodeBlockLine>
+      ))}
+    </KitCodeBlockContent>
   );
 };
 
@@ -250,31 +192,18 @@ export const CodeBlock = ({ code, language, showLineNumbers = false, children, .
 };
 
 export type CodeBlockHeaderProps = HTMLAttributes<HTMLDivElement>;
-export const CodeBlockHeader = ({ className, ...props }: CodeBlockHeaderProps) => (
-  <div
-    data-slot="code-block-header"
-    className={cn(
-      "ai-code-header flex min-h-11 flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-[12px]",
-      className,
-    )}
-    {...props}
-  />
-);
+export const CodeBlockHeader = (props: CodeBlockHeaderProps) => <KitCodeBlockHeader {...props} />;
 export type CodeBlockTitleProps = HTMLAttributes<HTMLDivElement>;
-export const CodeBlockTitle = ({ className, ...props }: CodeBlockTitleProps) => (
-  <div data-slot="code-block-title" className={cn("flex min-w-0 items-center gap-2", className)} {...props} />
-);
+export const CodeBlockTitle = (props: CodeBlockTitleProps) => <KitCodeBlockTitle {...props} />;
 export type CodeBlockActionsProps = HTMLAttributes<HTMLDivElement>;
-export const CodeBlockActions = ({ className, ...props }: CodeBlockActionsProps) => (
-  <div
-    data-slot="code-block-actions"
-    className={cn("-my-1 -mr-1 ml-auto flex items-center gap-2", className)}
-    {...props}
-  />
-);
+export const CodeBlockActions = (props: CodeBlockActionsProps) => <KitCodeBlockActions {...props} />;
 export type CodeBlockFilenameProps = HTMLAttributes<HTMLSpanElement>;
 export const CodeBlockFilename = ({ className, ...props }: CodeBlockFilenameProps) => (
-  <span data-slot="code-block-filename" className={cn("truncate font-mono text-[12px]", className)} {...props} />
+  <span
+    data-slot="code-block-filename"
+    className={cn("truncate font-mono text-[12px] font-normal", className)}
+    {...props}
+  />
 );
 export type CodeBlockLanguageProps = HTMLAttributes<HTMLSpanElement>;
 export const CodeBlockLanguage = ({ className, children, ...props }: CodeBlockLanguageProps) => {
@@ -370,6 +299,11 @@ export function CodeCopyFeedback({
 }
 
 export type CodeBlockCopyButtonProps = ComponentProps<typeof Button> & ClipboardOptions;
+/**
+ * Copies the source of the surrounding `CodeBlock`. It is a ghost icon button,
+ * like the kit Code Block copy action. Children replace the icon's hidden label
+ * with visible text.
+ */
 export const CodeBlockCopyButton = ({
   onCopy,
   onError,
@@ -386,17 +320,26 @@ export const CodeBlockCopyButton = ({
       type="button"
       data-slot="code-block-copy-button"
       data-copy-state={state}
-      className={cn("ai-code-copy ml-auto shrink-0 text-[12px]", className)}
-      size="sm"
+      className={cn("ai-code-copy shrink-0", className)}
+      size={children ? "xs" : "icon-xs"}
       variant="ghost"
-      aria-label={state === "copied" ? "Copied code" : state === "failed" ? "Copy failed. Try again" : "Copy code"}
+      // Visible words name the button themselves. An icon-only button needs a label.
+      aria-label={
+        children
+          ? undefined
+          : state === "copied"
+            ? "Copied code"
+            : state === "failed"
+              ? "Copy failed. Try again"
+              : "Copy code"
+      }
       onClick={(event) => {
         onClick?.(event);
         if (!event.defaultPrevented) void copy();
       }}
       {...props}
     >
-      <CodeCopyFeedback state={state}>{children}</CodeCopyFeedback>
+      <CodeCopyFeedback state={state}>{children ?? <></>}</CodeCopyFeedback>
       <span className="sr-only" role="status">
         {state === "copied" ? "Code copied to clipboard" : state === "failed" ? "Could not copy code" : ""}
       </span>

@@ -1,41 +1,175 @@
 import { Button } from "@sift-design/ui/button";
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+  useMessageScroller,
+  useMessageScrollerScrollable,
+} from "@sift-design/ui/message-scroller";
 import { IconArrowDown, IconDownload } from "@tabler/icons-react";
 import type { UIMessage } from "ai";
 import { cn } from "cn";
 import { useReducedMotion } from "motion/react";
-import type { ComponentProps, ReactNode } from "react";
-import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
+import type { AriaAttributes, ComponentProps, HTMLAttributes, ReactNode, Ref, RefObject } from "react";
+import { createContext, useCallback, useContext, useImperativeHandle, useMemo, useRef } from "react";
 
-export type ConversationProps = ComponentProps<typeof StickToBottom>;
+/** Scroll animation names from the earlier stick-to-bottom API. Message Scroller follows the latest message on every frame. */
+export type ConversationAnimation = "instant" | "smooth" | { damping?: number; stiffness?: number; mass?: number };
 
-export const Conversation = ({ className, initial = "smooth", resize = "smooth", ...props }: ConversationProps) => {
-  const reduced = useReducedMotion();
-  return (
-    <StickToBottom
-      data-slot="conversation"
-      className={cn("relative min-h-0 min-w-0 flex-1 overflow-hidden", className)}
-      initial={reduced ? "instant" : initial}
-      resize={reduced ? "instant" : resize}
-      role="log"
-      aria-label="Conversation"
-      aria-live="polite"
-      aria-relevant="additions text"
-      {...props}
-    />
-  );
+/** What a render-prop child and `contextRef` receive. */
+export type ConversationContext = {
+  /** True while the latest message is in view. */
+  isAtBottom: boolean;
+  /** True after the reader scrolls away from the latest message. */
+  escapedFromLock: boolean;
+  /** Scrolls to the latest message and follows it again. */
+  scrollToBottom: (animation?: ConversationAnimation) => Promise<boolean>;
+  /** Stops following new messages, as if the reader had scrolled. */
+  stopScroll: () => void;
+  /** The scrolling viewport. */
+  scrollRef: RefObject<HTMLDivElement | null>;
+  /** The message list inside the viewport. */
+  contentRef: RefObject<HTMLDivElement | null>;
 };
 
-export type ConversationContentProps = ComponentProps<typeof StickToBottom.Content>;
+type ConversationChildren = ReactNode | ((context: ConversationContext) => ReactNode);
+type LogAttributes = Pick<
+  AriaAttributes,
+  "aria-label" | "aria-labelledby" | "aria-live" | "aria-relevant" | "aria-atomic" | "aria-busy"
+>;
 
-export const ConversationContent = ({ className, scrollClassName, ...props }: ConversationContentProps) => (
-  <StickToBottom.Content
-    data-slot="conversation-content"
-    className={cn("flex min-h-full min-w-0 flex-col gap-5 p-4 text-[14px] outline-none", className)}
-    scrollClassName={cn("conversation-viewport overscroll-contain", scrollClassName)}
-    tabIndex={0}
-    {...props}
-  />
+const ConversationStateContext = createContext<{ context: ConversationContext; log: LogAttributes } | null>(null);
+
+function useConversationState(part: string) {
+  const state = useContext(ConversationStateContext);
+  if (!state) throw new Error(`${part} must be used within Conversation`);
+  return state;
+}
+
+const render = (children: ConversationChildren, context: ConversationContext) =>
+  typeof children === "function" ? children(context) : children;
+
+export type ConversationProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
+  children?: ConversationChildren;
+  /** `false` opens the thread at its first message. Any other value opens it at the latest message. */
+  initial?: ConversationAnimation | boolean;
+  /** Kept for compatibility. The thread follows growing replies on every frame. */
+  resize?: ConversationAnimation;
+  /** Kept for compatibility. Has no effect. */
+  damping?: number;
+  /** Kept for compatibility. Has no effect. */
+  stiffness?: number;
+  /** Kept for compatibility. Has no effect. */
+  mass?: number;
+  /** Kept for compatibility. Has no effect. */
+  targetScrollTop?: (
+    targetScrollTop: number,
+    context: { scrollElement: HTMLElement; contentElement: HTMLElement },
+  ) => number;
+  contextRef?: Ref<ConversationContext>;
+  /** Kept for compatibility. Message Scroller owns the scroll state. */
+  instance?: unknown;
+};
+
+function ConversationRoot({
+  children,
+  contextRef,
+  "aria-label": label,
+  "aria-labelledby": labelledBy,
+  "aria-live": live,
+  "aria-relevant": relevant,
+  "aria-atomic": atomic,
+  "aria-busy": busy,
+  ...props
+}: Omit<ConversationProps, "initial" | "resize" | "damping" | "stiffness" | "mass" | "targetScrollTop" | "instance">) {
+  const reduced = !!useReducedMotion();
+  const { end } = useMessageScrollerScrollable();
+  const { scrollToEnd } = useMessageScroller();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const scrollToBottom = useCallback(
+    (animation?: ConversationAnimation) =>
+      Promise.resolve(scrollToEnd({ behavior: reduced || animation === "instant" ? "instant" : "smooth" })),
+    [reduced, scrollToEnd],
+  );
+  // Message Scroller stops following when the reader scrolls. A wheel event with no distance says the same.
+  const stopScroll = useCallback(() => {
+    scrollRef.current?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+  }, []);
+  const context = useMemo<ConversationContext>(
+    () => ({ isAtBottom: !end, escapedFromLock: end, scrollToBottom, stopScroll, scrollRef, contentRef }),
+    [end, scrollToBottom, stopScroll],
+  );
+  useImperativeHandle(contextRef, () => context, [context]);
+  const state = useMemo(
+    () => ({
+      context,
+      log: {
+        "aria-label": label,
+        "aria-labelledby": labelledBy,
+        "aria-live": live,
+        "aria-relevant": relevant,
+        "aria-atomic": atomic,
+        "aria-busy": busy,
+      },
+    }),
+    [context, label, labelledBy, live, relevant, atomic, busy],
+  );
+  return (
+    <ConversationStateContext.Provider value={state}>
+      <MessageScroller data-slot="conversation" {...props}>
+        {render(children, context)}
+      </MessageScroller>
+    </ConversationStateContext.Provider>
+  );
+}
+
+export const Conversation = ({
+  className,
+  initial,
+  resize: _resize,
+  damping: _damping,
+  stiffness: _stiffness,
+  mass: _mass,
+  targetScrollTop: _targetScrollTop,
+  instance: _instance,
+  ...props
+}: ConversationProps) => (
+  <MessageScrollerProvider autoScroll defaultScrollPosition={initial === false ? "start" : "end"}>
+    <ConversationRoot className={cn("relative min-h-0 min-w-0 flex-1 overflow-hidden", className)} {...props} />
+  </MessageScrollerProvider>
 );
+
+export type ConversationContentProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
+  children?: ConversationChildren;
+  /** Classes for the scrolling viewport. `className` styles the message list inside it. */
+  scrollClassName?: string;
+};
+
+export const ConversationContent = ({ className, scrollClassName, children, ...props }: ConversationContentProps) => {
+  const { context, log } = useConversationState("ConversationContent");
+  const { "aria-label": label, "aria-labelledby": labelledBy, ...live } = log;
+  return (
+    <MessageScrollerViewport
+      ref={context.scrollRef}
+      className={cn("conversation-viewport", scrollClassName)}
+      aria-label={labelledBy ? undefined : (label ?? "Conversation")}
+      aria-labelledby={labelledBy}
+    >
+      <MessageScrollerContent
+        ref={context.contentRef}
+        data-slot="conversation-content"
+        className={cn("min-w-0 gap-5 p-4 text-[14px]", className)}
+        {...live}
+        {...props}
+      >
+        {render(children, context)}
+      </MessageScrollerContent>
+    </MessageScrollerViewport>
+  );
+};
 
 export type ConversationEmptyStateProps = ComponentProps<"div"> & {
   title?: string;
@@ -74,41 +208,40 @@ export const ConversationEmptyState = ({
 
 export type ConversationScrollButtonProps = ComponentProps<typeof Button>;
 
+// Beyond this many screens, a smooth scroll takes too long to read as one movement.
+const SMOOTH_SCROLL_SCREENS = 3;
+
 export const ConversationScrollButton = ({
-  className,
   onClick,
   children,
-  tabIndex,
+  variant = "outline",
+  size = "icon-sm",
+  "aria-label": label = "Scroll to latest message",
   ...props
 }: ConversationScrollButtonProps) => {
-  const { isAtBottom, scrollToBottom } = useStickToBottomContext();
-  const reduced = useReducedMotion();
-
+  const reduced = !!useReducedMotion();
+  const { context } = useConversationState("ConversationScrollButton");
+  const { scrollToEnd } = useMessageScroller();
   return (
-    <div
-      data-slot="conversation-scroll-button-container"
-      data-active={!isAtBottom}
-      aria-hidden={isAtBottom || undefined}
-      inert={isAtBottom || undefined}
-      className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2"
+    <MessageScrollerButton
+      variant={variant}
+      size={size}
+      aria-label={label}
+      {...(props as ComponentProps<typeof MessageScrollerButton>)}
+      onClick={(event) => {
+        onClick?.(event);
+        if (event.defaultPrevented) return;
+        // The button turns inert once the thread follows again, so focus moves to the thread itself.
+        event.preventDefault();
+        const viewport = context.scrollRef.current;
+        const distance = viewport ? viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop : Infinity;
+        const far = !viewport || distance > viewport.clientHeight * SMOOTH_SCROLL_SCREENS;
+        scrollToEnd({ behavior: reduced || far ? "instant" : "smooth" });
+        viewport?.focus({ preventScroll: true });
+      }}
     >
-      <Button
-        data-slot="conversation-scroll-button"
-        className={cn("rounded-full border bg-card text-foreground shadow-sm", className)}
-        size="icon"
-        type="button"
-        variant="outline"
-        aria-label="Scroll to latest message"
-        {...props}
-        tabIndex={isAtBottom ? -1 : tabIndex}
-        onClick={(event) => {
-          onClick?.(event);
-          if (!event.defaultPrevented) void scrollToBottom(reduced ? "instant" : "smooth");
-        }}
-      >
-        {children ?? <IconArrowDown aria-hidden="true" className="size-4" />}
-      </Button>
-    </div>
+      {children ?? <IconArrowDown aria-hidden="true" />}
+    </MessageScrollerButton>
   );
 };
 

@@ -1,17 +1,45 @@
-/* Shared disclosure motion comes from the kit Collapsible. */
-.ai-file-tree-item:focus-visible > [data-slot="file-tree-row"],
-[data-slot="file-tree-file"]:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
+/* File tree: folder height springs like the kit Collapsible, the selection
+   wash moves on selectionSpring, and the chevron turns on the snappy spring.
+   Each row is a tree item. Rows do not form layers, so the moving wash stays
+   under the text of every row: row content sits at z-index 1, above the wash.
+   The focus ring is drawn on ::before at the same level, inside the row, so
+   the wash does not cover it and stacked rows do not cover each other. Rows
+   keep the pressed wash but do not scale, so a full-width row does not shrink
+   under the pointer. */
+[data-slot="file-tree-row"] > :not([data-slot="file-tree-selection"]) {
+  z-index: 1;
+}
+[data-slot="file-tree"] [data-slot="file-tree-row"]:focus-visible {
+  box-shadow: none;
+}
+[data-slot="file-tree"] [data-slot="file-tree-row"]:focus-visible::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+  pointer-events: none;
+}
+[data-slot="file-tree"] [data-slot="file-tree-row"][data-ui-button]:not(:disabled):active {
+  transform: none;
 }
 [data-slot="file-tree-chevron"],
 .ai-schema-chevron {
   transition: transform var(--spring-snappy-duration) var(--spring-snappy);
 }
-[data-slot="file-tree-folder"][aria-expanded="true"] > [data-slot="file-tree-row"] [data-slot="file-tree-chevron"],
+[data-slot="file-tree-row"][aria-expanded="true"] [data-slot="file-tree-chevron"],
 .ai-schema-trigger[data-state="open"] > .ai-schema-chevron {
   transform: rotate(90deg);
 }
+[dir="rtl"] [data-slot="file-tree-chevron"] {
+  transform: scaleX(-1);
+}
+[dir="rtl"] [data-slot="file-tree-row"][aria-expanded="true"] [data-slot="file-tree-chevron"] {
+  transform: scaleX(-1) rotate(90deg);
+}
+
+/* Schema display */
 .ai-schema-trigger {
   min-height: 44px;
   padding-right: 16px;

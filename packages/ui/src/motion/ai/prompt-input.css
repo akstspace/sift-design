@@ -1,102 +1,75 @@
+/* Prompt input: one 12px composer surface with a control line. The kit input
+   group rings the whole surface while the textarea has focus. */
 .ai-prompt-input .ai-prompt-surface {
-  position: relative;
   height: auto;
   min-width: 0;
   flex-direction: column;
   align-items: stretch;
-  transition:
-    border-color var(--dur-quick) var(--ease-settle),
-    box-shadow var(--dur-quick) var(--ease-settle);
+  border-radius: var(--radius-lg);
+  border-color: var(--control-line);
+  background: var(--surface);
 }
 
-.ai-prompt-input .ai-prompt-surface:focus-within {
-  border-color: var(--focus-ring);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--focus-ring) 24%, transparent);
+/* The textarea and the attachment row keep their natural size; their frames
+   spring to it. Clip, not hide, so the caret never scrolls the frame. */
+.ai-prompt-textarea-frame {
+  overflow: clip;
 }
 
-.ai-prompt-input .ai-prompt-textarea {
-  width: 100%;
-  outline: none;
-  box-shadow: none;
+.ai-prompt-attachments-frame {
+  overflow: clip;
+  overflow-clip-margin: 4px;
 }
 
-.ai-prompt-attachment:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+/* The chip's preview trigger covers it, so the chip carries the trigger's focus ring. */
+.ai-prompt-attachment:has(> .ai-prompt-attachment-trigger:focus-visible) {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--focus-ring);
 }
 
+/* An invalid draft keeps the kit input group's error line. */
+.ai-prompt-input .ai-prompt-surface:has([data-slot="input-group-control"][aria-invalid="true"]) {
+  border-color: var(--danger);
+}
+
+/* A calm drop state: the line turns to the focus color and a quiet wash fades
+   in. It is always mounted, so a drag that leaves halfway fades back. */
 .ai-prompt-input[data-drag-over] .ai-prompt-surface {
   border-color: var(--focus-ring);
 }
 
 .ai-prompt-drop-target {
   position: absolute;
-  inset: 5px;
-  z-index: 10;
+  inset: 4px;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 2px dashed var(--focus-ring);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+  border: 1px dashed color-mix(in oklab, var(--focus-ring) 60%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
   color: var(--ink);
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0;
   pointer-events: none;
-  animation: ai-prompt-drop-arrive var(--dur-quick) var(--ease-settle) both;
+  transition: opacity var(--dur-instant) var(--ease-leave);
 }
 
-.ai-prompt-submit[data-status="error"] {
-  background: var(--danger);
-  color: var(--danger-foreground);
+.ai-prompt-input[data-drag-over] .ai-prompt-drop-target {
+  opacity: 1;
+  transition: opacity var(--dur-quick) linear;
 }
 
-.ai-prompt-pending {
-  animation: ai-prompt-pending 900ms linear infinite;
-}
-
-@keyframes ai-prompt-pending {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes ai-prompt-drop-arrive {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ai-prompt-pending {
-    animation: none;
-  }
-
-  .ai-prompt-input .ai-prompt-surface {
-    transition-duration: var(--dur-instant);
-  }
-}
-
+/* A pressed tool in the toolbar is a selection: a pill on the accent wash. */
 .ai-prompt-tool[aria-pressed] {
   border-radius: var(--radius-pill);
 }
 
-.ai-prompt-tool[aria-pressed="true"] {
-  outline: 1px solid currentColor;
-  outline-offset: -1px;
-  font-weight: 600;
-}
-
-.ai-prompt-select-trigger[data-slot="select-trigger"] {
-  height: 32px;
-  min-height: 32px;
-}
-
-/* Clip the arriving row while its height springs open, but keep chip focus rings visible. */
-.prompt-input-attachments-frame {
-  overflow: clip;
-  overflow-clip-margin: 4px;
+.ai-prompt-tool[aria-pressed="true"],
+.ai-prompt-tool[aria-pressed="true"]:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
 }

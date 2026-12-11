@@ -567,6 +567,67 @@ import { MessageScrollerProvider, MessageScroller, MessageScrollerViewport,
 </MessageScroller></MessageScrollerProvider>
 ```
 
+## Trace
+
+**When:** list the steps an agent takes inside a turn: reasoning, tool calls, sources, plans, todos, commits and subagent runs. Every step has the same shape, so a page with many kinds of steps stays calm. Most AI components are built on it.
+
+**Structure:** `Trace` → `TraceLine` (`TraceIcon` + `TraceTitle` + optional `TraceDescription`). A line that opens is `TraceCollapsible` → `TraceCollapsibleTrigger` (wraps a `TraceLine`; adds the chevron) → `TraceCollapsibleContent`. The content can hold text, a small Code Block or a nested `Trace`. A line can also sit inside a link or a button that opens a dialog or sheet; the direct child of `Trace` then gets the focus ring and hover color. Lines are **13px** muted text, the kit label size, with **8px** between them and a **16px** icon. The description is IBM Plex Mono **12px** with tabular figures, for durations, counts and diff sizes. The content sits behind a 1px `--line` rule, indented under the icon.
+
+**Props:** `TraceLine` takes `status`: `"running"` shimmers the title, `"error"` uses the danger color, and `"pending"` dims the icon of a step that has not started. `TraceCollapsible` takes `open` with `onOpenChange`, or `defaultOpen`.
+
+**Motion:** the content opens on **spring.smooth** and closes on the shorter **spring.exit**, from the kit Collapsible; a reversal turns around from the current height. The chevron turns **90°** on **358ms `--spring-snappy`**. Line color changes over **140ms linear**. A running title uses the `shimmer` utility (a **2s** linear sweep built from the text color). Set `status="running"` only while the work runs, and remove it the moment the work stops.
+
+**Reduced motion:** height changes at once, the chevron does not turn and the shimmer stops; the text color stays.
+
+**Accessibility:** a collapsible line is a real button with `aria-expanded`; its name is the line text, so put the step's words in the title. To name the whole list, give `Trace` an `aria-label`; a labelled trace gets `role="group"`. Icons are hidden from screen readers. An error needs words in the title, such as "Failed to read probe 3", not only the color. Announce a change in a running step through a polite live region in the surrounding view.
+
+**Changes from upstream:** the content height uses the kit Collapsible springs, not a CSS keyframe. The spacing above and below the content is padding on the measured box, so the height does not jump when the motion ends. The description is mono at full muted contrast, not 70% opacity. `"pending"` dims only the icon, so the title keeps its contrast. The focus ring is the kit 2px ring with an offset. Icons are Tabler.
+
+```tsx
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from "@sift-design/ui/trace";
+<Trace>
+  <TraceCollapsible>
+    <TraceCollapsibleTrigger><TraceLine><TraceIcon><IconFileText /></TraceIcon>
+      <TraceTitle>Read the misting log</TraceTitle><TraceDescription>48 rows</TraceDescription></TraceLine></TraceCollapsibleTrigger>
+    <TraceCollapsibleContent>Zone 4 skipped the 14:00 cycle.</TraceCollapsibleContent>
+  </TraceCollapsible>
+  <TraceLine status="running"><TraceIcon><IconTerminal2 /></TraceIcon><TraceTitle>Reading soil-moisture probe 3</TraceTitle></TraceLine>
+</Trace>
+```
+
+Upstream reference: [shadcn/ui Trace](https://ui.shadcn.com/docs/components/radix/trace).
+
+## Code block
+
+**When:** show source code, a command and its terminal output, a log or a diff. Use `size="sm"` for tool output inside a Trace. Use `variant="destructive"` for an error or failed output.
+
+**Structure:** `CodeBlock` → optional `CodeBlockHeader` (`CodeBlockTitle` + `CodeBlockActions` with `CodeBlockCopyButton`) → `CodeBlockContent` (a string, or `CodeBlockLine` children) → optional `CodeBlockFooter`. Without a header, put `CodeBlockActions` directly in `CodeBlock`; the actions float at the top end. The block is a card: `--surface`, a 1px `--line` border, **12px** corners, or **8px** at `size="sm"`. The title is **13px** at weight **550** with a 16px icon. Code is IBM Plex Mono **13px** on a **21px** line with tabular figures, or **12px** on **18px** at `size="sm"`. Line numbers are muted. Added lines get a `--good` wash and a `+` sign; removed lines a `--danger` wash and a `−` sign. A highlighted line gets the `--accent-soft` wash and a 2px `--accent` bar at its start. Header actions are 24px ghost icon buttons with 14px icons, so a wrap toggle and the copy button match.
+
+**Props:** `CodeBlock` takes `variant` (`"default"` or `"destructive"`) and `size` (`"default"` or `"sm"`). `CodeBlockContent` takes `wrap`, `lineNumbers`, `startLine` (default 1) and `tabIndex` (default 0); cap it with a `max-h-*` class. `CodeBlockLine` takes `variant` (`"default"`, `"added"`, `"removed"` or `"highlighted"`). `CodeBlockCopyButton` takes `value` and the `Button` props. `useHighlightedCode(code, language)` returns one node per line. It accepts the listed languages, their aliases such as `ts`, `sh` and `yml`, and `"ansi"` for terminal colors. `highlightCode(code, language)` is the async version. `getLoadedHighlighter(language)` returns a highlighter that has already loaded. Colors come from the `--code-*` variables in `motion/code-block.css`, which map to the kit roles. Keywords use the accent; strings use `--warn`; comments and punctuation use `--muted`.
+
+**Motion:** when the content height changes (Show more, a new max height, wrap, or streamed lines), the content grows on **spring.smooth** and shrinks on **spring.exit**. A change during a move continues from the current height, and the footer moves with the edge. Streamed lines appear without per-token motion. Inside a kit disclosure, such as a Trace line, the disclosure moves the height, so the content does not animate twice. Copy swaps the copy icon to a check: the check scales from 0.8 on **358ms `--spring-snappy`** and fades in over **140ms linear**. The copy icon fades out in **80ms** `--ease-leave`. The button turns `--good`. The copy icon comes back after **2s**. Floating actions fade in over **140ms** and out over **80ms**. Edges fade by **24px** horizontally and **20px** vertically while the content can scroll. These fades follow the scroll position. They are not timed.
+
+**Reduced motion:** height changes at once. The copy swap keeps the cross-fade and drops the scale. Edge fades stay.
+
+**Accessibility:** the content is a `pre` with `dir="ltr"`. It is focusable, so a keyboard can scroll it. The block shows a 2px focus outline while the content has keyboard focus. Line numbers use `content: counter(line) / ""`, so screen readers skip them, and a selection does not copy them. The diff signs are read and give a cue that does not rely on color. The copy button is named "Copy" and then "Copied". A polite live region announces "Copied", or "Copy failed" when the clipboard refuses. Floating actions show on hover and on focus, and always on touch screens. Give a wrap toggle `aria-pressed`. Give a Show more button `aria-expanded` and point `aria-controls` at the content `id`. The header follows the page direction; the code reads left to right.
+
+**Changes from upstream:** the theme uses the kit `--code-*` variables, not two vendor themes. Added lines use `--good`, not a muted wash, and highlighted lines use the accent wash and bar. The copy icon swap is animated. A refused copy shows an x and announces "Copy failed". Copy falls back to a hidden selection when the clipboard API is missing, and a second press restarts the 2s timer. The content height springs. The edge fades and the thin scroll bar come from the kit CSS, so `scroll-fade-*` and `scrollbar-thin` classes are not needed. The vertical fade is always on, so a capped block that does not wrap fades too. A language that has already loaded paints highlighted on the first render. Code is 13px, not 14px.
+
+```tsx
+import { CodeBlock, CodeBlockActions, CodeBlockContent, CodeBlockCopyButton, CodeBlockHeader, CodeBlockLine, CodeBlockTitle } from "@sift-design/ui/code-block";
+import { useHighlightedCode } from "@sift-design/ui/hooks/use-highlighted-code";
+const lines = useHighlightedCode(code, "ts");
+<CodeBlock>
+  <CodeBlockHeader><CodeBlockTitle>probes/read-moisture.ts</CodeBlockTitle>
+    <CodeBlockActions><CodeBlockCopyButton value={code} /></CodeBlockActions></CodeBlockHeader>
+  <CodeBlockContent lineNumbers startLine={12}>
+    {lines.map((line, index) => <CodeBlockLine key={index}>{line}</CodeBlockLine>)}
+  </CodeBlockContent>
+</CodeBlock>
+```
+
+Upstream reference: [shadcn/ui Code Block](https://ui.shadcn.com/docs/components/radix/code-block).
+
 ## Direction
 
 **When:** Radix components need a shared left-to-right or right-to-left interaction context.

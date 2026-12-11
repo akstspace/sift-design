@@ -1,12 +1,21 @@
+import { Bubble, BubbleContent } from "@sift-design/ui/bubble";
 import { Button } from "@sift-design/ui/button";
 import { ButtonGroup } from "@sift-design/ui/button-group";
+import { Message as MessageRoot, MessageContent as MessageBody, MessageFooter } from "@sift-design/ui/message";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@sift-design/ui/tooltip";
 import { duration, leave, spring } from "@sift-design/tokens/motion";
 import { IconChevronLeft, IconChevronRight, IconPaperclip, IconX } from "@tabler/icons-react";
 import type { FileUIPart, UIMessage } from "ai";
 import { cn } from "cn";
-import { motion, useAnimationControls, useReducedMotion } from "motion/react";
-import type { ComponentProps, HTMLAttributes, ReactElement, ReactNode } from "react";
+import {
+  type AnimationPlaybackControls,
+  animate,
+  motion,
+  motionValue,
+  useMotionValue,
+  useReducedMotion,
+} from "motion/react";
+import type { ComponentProps, CSSProperties, HTMLAttributes, ReactElement, ReactNode } from "react";
 import {
   Children,
   createContext,
@@ -20,46 +29,116 @@ import {
   useState,
 } from "react";
 import type { Components, ExtraProps } from "streamdown";
-import { defaultComponents, Streamdown, StreamdownContext } from "streamdown";
-import { CodeBlock, CodeBlockHeader, CodeBlockLanguage } from "./code-block";
+import { defaultComponents, Streamdown, StreamdownContext, useIsCodeFenceIncomplete } from "streamdown";
+import { CodeBlock, CodeBlockActions, CodeBlockCopyButton, CodeBlockHeader, CodeBlockLanguage } from "./code-block";
+
+/**
+ * Lets a frame follow its body's height on a spring, so growth reads as movement and not a jump.
+ * The frame keeps its natural height when idle. It clips its body only while it moves.
+ * `shouldAnimate` decides per change. When it says no, the frame snaps to the new height.
+ */
+function useSmoothHeight(shouldAnimate: (from: number, to: number, moving: boolean) => boolean) {
+  const reduced = !!useReducedMotion();
+  const frame = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const decide = useRef(shouldAnimate);
+  decide.current = shouldAnimate;
+  useLayoutEffect(() => {
+    const outer = frame.current;
+    const inner = body.current;
+    if (!outer || !inner || reduced || typeof ResizeObserver === "undefined") return;
+    const height = motionValue(inner.offsetHeight);
+    let last = inner.offsetHeight;
+    let width = inner.offsetWidth;
+    let controls: AnimationPlaybackControls | undefined;
+    const unsubscribe = height.on("change", (value) => {
+      outer.style.height = `${value}px`;
+    });
+    const settle = () => {
+      controls = undefined;
+      outer.style.height = "";
+      outer.style.overflow = "";
+    };
+    const observer = new ResizeObserver(() => {
+      const next = inner.offsetHeight;
+      const from = controls ? height.get() : last;
+      const resized = inner.offsetWidth !== width;
+      last = next;
+      width = inner.offsetWidth;
+      if (Math.abs(next - from) < 1) return;
+      if ((!controls && resized) || !decide.current(from, next, !!controls)) {
+        controls?.stop();
+        settle();
+        return;
+      }
+      if (!controls) height.jump(from);
+      // Hold the old height in this frame. Otherwise the new height paints once before the spring starts.
+      outer.style.height = `${from}px`;
+      outer.style.overflow = "clip";
+      controls = animate(height, next, { ...(next < from ? spring.exit : spring.smooth), onComplete: settle });
+    });
+    observer.observe(inner);
+    return () => {
+      observer.disconnect();
+      controls?.stop();
+      unsubscribe();
+      settle();
+    };
+  }, [reduced]);
+  return { frame, body };
+}
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & { from: UIMessage["role"] };
 
-export const Message = ({ className, from, ...props }: MessageProps) => (
-  <div
-    data-slot="ai-message"
-    data-from={from}
-    className={cn(
-      "group flex w-full min-w-0 flex-col gap-2 text-[14px]",
-      from === "user" ? "is-user ml-auto max-w-[80%] items-end" : "is-assistant",
-      className,
-    )}
-    {...props}
-  />
+const MessageRoleContext = createContext<UIMessage["role"]>("assistant");
+
+// Layout projection is off: inside a scrolling thread it would replay every scroll jump as movement.
+export const Message = ({ className, from, children, ...props }: MessageProps) => (
+  <MessageRoleContext.Provider value={from}>
+    <MessageRoot
+      data-slot="ai-message"
+      data-from={from}
+      align={from === "user" ? "end" : "start"}
+      reflow={false}
+      className={cn(
+        "group flex-col gap-2 text-[14px] data-[align=end]:flex-col",
+        from === "user" ? "is-user items-end" : "is-assistant",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </MessageRoot>
+  </MessageRoleContext.Provider>
 );
 
 export type MessageContentProps = HTMLAttributes<HTMLDivElement>;
 
-export const MessageContent = ({ children, className, ...props }: MessageContentProps) => (
-  <div
-    data-slot="ai-message-content"
-    className={cn(
-      "flex w-fit max-w-full min-w-0 flex-col gap-2 text-[14px] leading-relaxed wrap-break-word text-foreground",
-      "group-[.is-user]:ml-auto group-[.is-user]:rounded-[20px] group-[.is-user]:bg-subtle group-[.is-user]:px-[16px] group-[.is-user]:py-[8px]",
-      className,
-    )}
-    {...props}
-  >
-    {children}
-  </div>
-);
+export const MessageContent = ({ children, className, ...props }: MessageContentProps) => {
+  const from = useContext(MessageRoleContext);
+  return (
+    <MessageBody
+      data-slot="ai-message-content"
+      className={cn("gap-2 text-[14px] leading-relaxed text-foreground", className)}
+      {...props}
+    >
+      {from === "user" ? (
+        <Bubble align="end" variant="muted">
+          <BubbleContent>{children}</BubbleContent>
+        </Bubble>
+      ) : (
+        children
+      )}
+    </MessageBody>
+  );
+};
 
 export type MessageActionsProps = ComponentProps<"div">;
 
 export const MessageActions = ({ className, children, ...props }: MessageActionsProps) => (
-  <div data-slot="ai-message-actions" className={cn("flex flex-wrap items-center gap-1", className)} {...props}>
+  <MessageFooter data-slot="ai-message-actions" className={cn("-mx-1.5 flex-wrap gap-0.5 px-0", className)} {...props}>
     {children}
-  </div>
+  </MessageFooter>
 );
 
 export type MessageActionProps = ComponentProps<typeof Button> & { tooltip?: string; label?: string };
@@ -72,17 +151,19 @@ export const MessageAction = ({
   size = "icon-sm",
   ...props
 }: MessageActionProps) => {
+  // An icon button shows its name in a tooltip. A button with visible text needs no tooltip.
+  const name = label ?? tooltip;
+  const tip = tooltip ?? (size?.startsWith("icon") ? label : undefined);
   const button = (
-    <Button size={size} type="button" variant={variant} {...props}>
+    <Button aria-label={name} size={size} type="button" variant={variant} {...props}>
       {children}
-      {(label || tooltip) && <span className="sr-only">{label || tooltip}</span>}
     </Button>
   );
-  return tooltip ? (
+  return tip ? (
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>{button}</TooltipTrigger>
-        <TooltipContent>{tooltip}</TooltipContent>
+        <TooltipContent>{tip}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   ) : (
@@ -153,50 +234,43 @@ export const MessageBranch = ({ defaultBranch = 0, onBranchChange, className, ..
 // Keep every answer mounted, including local state. Only the active answer can receive focus.
 function BranchPanel({ active, direction, children }: { active: boolean; direction: 1 | -1; children: ReactNode }) {
   const reduced = !!useReducedMotion();
-  const controls = useAnimationControls();
-  const previous = useRef<boolean | null>(null);
+  const opacity = useMotionValue(active ? 1 : 0);
+  const x = useMotionValue(0);
+  const visibility = useMotionValue(active ? "visible" : "hidden");
+  const previous = useRef(active);
   useLayoutEffect(() => {
-    const first = previous.current === null;
-    if (previous.current === active && !first) return;
+    if (previous.current === active) return;
     previous.current = active;
-    if (first) {
-      controls.set({ opacity: active ? 1 : 0, x: 0, visibility: active ? "visible" : "hidden" });
-      return;
-    }
     if (active) {
-      controls.set({ x: reduced ? 0 : direction * 14, opacity: 0, visibility: "visible" });
-      void controls.start({
-        opacity: 1,
-        x: 0,
-        transition: reduced
-          ? { duration: duration.quick }
-          : {
-              ...spring.smooth,
-              opacity: { duration: duration.quick, ease: "linear" },
-            },
-      });
+      // A fresh answer waits for the old one to fade, so two answers never overlap.
+      // An answer that was still fading out turns back at once, from where it is.
+      const fresh = opacity.get() < 0.05;
+      const delay = fresh ? duration.instant : 0;
+      if (fresh) x.jump(reduced ? 0 : direction * 14);
+      visibility.set("visible");
+      animate(opacity, 1, { duration: duration.quick, ease: "linear", delay });
+      animate(x, 0, reduced ? { duration: 0 } : { ...spring.smooth, delay });
     } else {
-      void controls.start({
-        opacity: 0,
-        x: reduced ? 0 : direction * -10,
-        transition: reduced
-          ? { duration: duration.instant }
-          : {
-              ...spring.exit,
-              opacity: { duration: duration.instant, ease: leave },
-            },
-        transitionEnd: { visibility: "hidden" },
+      animate(opacity, 0, {
+        duration: duration.instant,
+        ease: leave,
+        onComplete: () => visibility.set("hidden"),
       });
+      animate(x, reduced ? 0 : direction * -10, reduced ? { duration: 0 } : spring.exit);
     }
-  }, [active, direction, reduced, controls]);
+  }, [active, direction, reduced, opacity, x, visibility]);
   return (
     <div
       data-active={active}
       aria-hidden={!active}
       inert={!active}
-      className={active ? "relative min-w-0" : "absolute inset-x-0 top-0 min-w-0"}
+      // Without the height spring nothing clips a taller answer while it fades, so it clips itself.
+      className={cn(
+        "min-w-0",
+        active ? "relative" : reduced ? "absolute inset-0 overflow-clip" : "absolute inset-x-0 top-0",
+      )}
     >
-      <motion.div initial={false} animate={controls} className="grid min-w-0 gap-2">
+      <motion.div style={{ opacity, x, visibility }} className="grid min-w-0 gap-2">
         {children}
       </motion.div>
     </div>
@@ -211,13 +285,28 @@ export const MessageBranchContent = ({ children, className, ...props }: MessageB
   useEffect(() => {
     if (branches.length !== childrenArray.length) setBranches(childrenArray);
   }, [childrenArray, branches.length, setBranches]);
+  // The frame moves to the new answer's height only when the answer changes. A streaming answer grows on its own.
+  const switched = useRef({ branch: currentBranch, pending: false });
+  if (switched.current.branch !== currentBranch) switched.current = { branch: currentBranch, pending: true };
+  const { frame, body } = useSmoothHeight((_from, _to, moving) => {
+    const pending = switched.current.pending;
+    switched.current.pending = false;
+    return pending || moving;
+  });
   return (
-    <div data-slot="ai-message-branch-content" className={cn("relative min-w-0 overflow-clip", className)} {...props}>
-      {childrenArray.map((branch, index) => (
-        <BranchPanel key={branch.key ?? index} active={index === currentBranch} direction={direction}>
-          {branch}
-        </BranchPanel>
-      ))}
+    <div
+      ref={frame}
+      data-slot="ai-message-branch-content"
+      className={cn("min-w-0 overflow-x-clip", className)}
+      {...props}
+    >
+      <div ref={body} className="relative min-w-0">
+        {childrenArray.map((branch, index) => (
+          <BranchPanel key={branch.key ?? index} active={index === currentBranch} direction={direction}>
+            {branch}
+          </BranchPanel>
+        ))}
+      </div>
     </div>
   );
 };
@@ -254,7 +343,7 @@ export const MessageBranchPrevious = ({ children, onClick, ...props }: MessageBr
       variant="ghost"
       {...props}
     >
-      {children ?? <IconChevronLeft aria-hidden size={14} />}
+      {children ?? <IconChevronLeft aria-hidden />}
     </Button>
   );
 };
@@ -275,7 +364,7 @@ export const MessageBranchNext = ({ children, onClick, ...props }: MessageBranch
       variant="ghost"
       {...props}
     >
-      {children ?? <IconChevronRight aria-hidden size={14} />}
+      {children ?? <IconChevronRight aria-hidden />}
     </Button>
   );
 };
@@ -288,7 +377,7 @@ export const MessageBranchPage = ({ className, ...props }: MessageBranchPageProp
       data-slot="ai-message-branch-page"
       aria-live="polite"
       aria-atomic="true"
-      className={cn("px-2 font-mono text-[12px] tabular-nums text-muted-foreground", className)}
+      className={cn("px-1.5 font-mono text-[12px] tabular-nums text-muted-foreground", className)}
       {...props}
     >
       {totalBranches ? currentBranch + 1 : 0} of {totalBranches}
@@ -316,6 +405,8 @@ function MessageCode({
   ...props
 }: ComponentProps<"code"> & ExtraProps & { "data-block"?: string }) {
   const { lineNumbers, codeBlockMaxHeight } = useContext(StreamdownContext);
+  // True while the closing fence has not arrived. Copy waits for the whole block.
+  const incomplete = useIsCodeFenceIncomplete();
   const DefaultCode = defaultComponents.code;
   if (!("data-block" in props))
     return (
@@ -346,19 +437,23 @@ function MessageCode({
                 ? `${codeBlockMaxHeight}px`
                 : "none"
               : codeBlockMaxHeight,
-        } as import("react").CSSProperties
+        } as CSSProperties
       }
     >
       <CodeBlockHeader>
         <CodeBlockLanguage>{language}</CodeBlockLanguage>
+        <CodeBlockActions>
+          <CodeBlockCopyButton disabled={incomplete} />
+        </CodeBlockActions>
       </CodeBlockHeader>
     </CodeBlock>
   );
 }
 
 // Explicit plugins retain their native renderer. Consumer component overrides always win.
+// While text streams in, the frame grows on spring.smooth, so a thread that follows it glides instead of jumping.
 export const MessageResponse = memo(
-  ({ className, components, plugins, controls = false, ...props }: MessageResponseProps) => {
+  ({ className, components, plugins, controls = false, isAnimating, ...props }: MessageResponseProps) => {
     const responseComponents = useMemo<Components>(
       () => ({
         ...(!controls && !plugins?.code && !plugins?.mermaid && !plugins?.renderers?.length
@@ -368,15 +463,24 @@ export const MessageResponse = memo(
       }),
       [components, controls, plugins?.code, plugins?.mermaid, plugins?.renderers],
     );
+    const streaming = useRef(isAnimating);
+    streaming.current = isAnimating;
+    // Only growth animates. A cleared or restarted answer snaps, so no empty space slides away.
+    const { frame, body } = useSmoothHeight((from, to, moving) => (moving || !!streaming.current) && to > from);
     return (
-      <Streamdown
-        controls={controls}
-        animated={false}
-        className={cn("ai-message-response w-full min-w-0", className)}
-        components={responseComponents}
-        plugins={plugins}
-        {...props}
-      />
+      <div ref={frame} data-slot="ai-message-response" className="w-full min-w-0">
+        <div ref={body} className="flow-root">
+          <Streamdown
+            controls={controls}
+            animated={false}
+            isAnimating={isAnimating}
+            className={cn("ai-message-response w-full min-w-0", className)}
+            components={responseComponents}
+            plugins={plugins}
+            {...props}
+          />
+        </div>
+      </div>
     );
   },
 );
@@ -395,25 +499,28 @@ export function MessageAttachment({ data, className, onRemove, ...props }: Messa
       data-slot="ai-message-attachment"
       data-kind={isImage ? "image" : "file"}
       className={cn(
-        "relative flex max-w-full items-center gap-2 rounded-lg bg-tint text-[13px] text-foreground",
-        isImage ? "size-24" : "rounded-full px-3 py-1",
+        "relative flex max-w-full min-w-0 items-center gap-1.5 bg-subtle text-[13px] text-foreground",
+        isImage ? "size-24 rounded-xl" : "h-8 rounded-full ps-3",
+        !isImage && (onRemove ? "pe-0.5" : "pe-3"),
         className,
       )}
       {...props}
     >
       {isImage ? (
-        <img alt={label} className="size-full rounded-lg object-cover" height={96} width={96} src={data.url} />
+        <img alt={label} className="size-full rounded-xl object-cover" height={96} width={96} src={data.url} />
       ) : (
         <>
           <IconPaperclip aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 break-all">{label}</span>
+          <span className="min-w-0 truncate" title={label}>
+            {label}
+          </span>
         </>
       )}
       {onRemove && (
         <Button
           aria-label={`Remove ${label}`}
           size="icon-sm"
-          className={cn("size-7 shrink-0 rounded-full p-0", isImage && "absolute top-1 right-1 bg-card")}
+          className={cn("shrink-0 rounded-full", isImage && "absolute top-1 right-1 bg-card")}
           onClick={(event) => {
             event.stopPropagation();
             onRemove();
@@ -421,7 +528,7 @@ export function MessageAttachment({ data, className, onRemove, ...props }: Messa
           type="button"
           variant="ghost"
         >
-          <IconX aria-hidden className="size-3" />
+          <IconX aria-hidden className="size-3.5" />
         </Button>
       )}
     </div>
@@ -434,7 +541,7 @@ export function MessageAttachments({ children, className, ...props }: MessageAtt
   return (
     <div
       data-slot="ai-message-attachments"
-      className={cn("ml-auto flex max-w-full w-fit flex-wrap items-start gap-2", className)}
+      className={cn("flex w-fit max-w-full flex-wrap items-start gap-2 group-[.is-user]:ms-auto", className)}
       {...props}
     >
       {children}
@@ -446,7 +553,7 @@ export type MessageToolbarProps = ComponentProps<"div">;
 export const MessageToolbar = ({ className, children, ...props }: MessageToolbarProps) => (
   <div
     data-slot="ai-message-toolbar"
-    className={cn("mt-3 flex w-full flex-wrap items-center justify-between gap-2", className)}
+    className={cn("flex w-full flex-wrap items-center justify-between gap-2", className)}
     {...props}
   >
     {children}

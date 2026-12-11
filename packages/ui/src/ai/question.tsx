@@ -1,10 +1,39 @@
-import type { ChangeEvent, ComponentProps, FormEvent, HTMLAttributes, MouseEvent, ReactNode } from "react";
+import type {
+  ChangeEvent,
+  ComponentProps,
+  FormEvent,
+  HTMLAttributes,
+  KeyboardEvent,
+  MouseEvent,
+  ReactNode,
+} from "react";
 import { Button } from "@sift-design/ui/button";
+import {
+  Questionnaire,
+  QuestionnaireActions,
+  QuestionnaireChoice,
+  QuestionnaireChoices,
+  QuestionnaireDescription,
+  QuestionnaireItem,
+  QuestionnaireSubmit,
+  QuestionnaireTitle,
+} from "@sift-design/ui/questionnaire";
 import { Textarea } from "@sift-design/ui/textarea";
+import { IconCircleCheck } from "@tabler/icons-react";
 import { cn } from "cn";
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
-import { duration, leave, selectionSpring, spring } from "../../../../tokens/motion";
-import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, animate, motion, useReducedMotion } from "motion/react";
+import { duration, leave, spring } from "@sift-design/tokens/motion";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 
 export interface QuestionValue {
   selectedValues: readonly string[];
@@ -24,6 +53,7 @@ interface QuestionContextValue {
   text: string;
   toggleValue: (value: string) => void;
   promptId: string;
+  registerPrompt: () => () => void;
 }
 const QuestionContext = createContext<QuestionContextValue | null>(null);
 const useQuestion = () => {
@@ -49,7 +79,65 @@ const getSelectedValues = (current: readonly string[], option: string, mode: Sel
   if (mode === "single") return current.includes(option) ? [] : [option];
   return current.includes(option) ? current.filter((item) => item !== option) : [...current, option];
 };
+const assignRef = <T,>(ref: Ref<T> | undefined, node: T | null) => {
+  if (typeof ref === "function") ref(node);
+  else if (ref) ref.current = node;
+};
 
+/** Moves the height of a box when its content swaps (`key` changes), so the panel never jumps. Otherwise auto. */
+function useSwapHeight(key: unknown) {
+  const ref = useRef<HTMLDivElement>(null);
+  const settled = useRef<number | undefined>(undefined);
+  const first = useRef(true);
+  const reduced = useReducedMotion();
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      if (!element.style.height) settled.current = element.offsetHeight;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    if (first.current) {
+      first.current = false;
+      settled.current = element.offsetHeight;
+      return;
+    }
+    const from = element.style.height ? element.getBoundingClientRect().height : settled.current;
+    element.style.height = "";
+    element.style.overflow = "";
+    element.style.removeProperty("overflow-clip-margin");
+    const to = element.offsetHeight;
+    if (from === undefined || reduced || Math.abs(from - to) < 1) return;
+    // Hold the old height before the browser paints; the spring takes it from there.
+    element.style.height = `${from}px`;
+    element.style.overflow = "clip";
+    element.style.setProperty("overflow-clip-margin", "6px");
+    let done = false;
+    const controls = animate(element, { height: [from, to] }, to > from ? spring.smooth : spring.exit);
+    controls.then(() => {
+      if (done) return;
+      element.style.height = "";
+      element.style.overflow = "";
+      element.style.removeProperty("overflow-clip-margin");
+      settled.current = element.offsetHeight;
+    });
+    return () => {
+      done = true;
+      controls.stop();
+    };
+  }, [key, reduced]);
+  return ref;
+}
+
+/**
+ * One question on the kit Questionnaire: a form with a single item. Question keeps its own value, so the
+ * free text in QuestionInput counts as an answer and a click on the chosen option clears it, as before.
+ */
 export const Question = ({
   children,
   className,
@@ -62,30 +150,23 @@ export const Question = ({
   submitted: controlledSubmitted,
   onSubmittedChange,
   summary,
+  onKeyDownCapture,
+  ref,
   ...props
 }: QuestionProps) => {
   const [internalValue, setInternalValue] = useState(defaultValue);
   const [internalSubmitted, setInternalSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [prompts, setPrompts] = useState(0);
   const submitting = useRef(false);
   const submitted = controlledSubmitted ?? internalSubmitted;
   const value = controlledValue ?? internalValue;
   const promptId = useId();
-  const reduced = useReducedMotion();
-  const content = useRef<HTMLDivElement>(null);
+  const itemName = useId();
+  const panel = useSwapHeight(submitted);
   const editButton = useRef<HTMLButtonElement>(null);
-  const form = useRef<HTMLFormElement>(null);
-  const [height, setHeight] = useState<number>();
-  useLayoutEffect(() => {
-    const element = content.current;
-    if (!element) return;
-    const measure = () => setHeight(element.getBoundingClientRect().height);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [submitted]);
+  const form = useRef<HTMLFormElement | null>(null);
   const setSubmitted = (next: boolean) => {
     if (controlledSubmitted === undefined) setInternalSubmitted(next);
     onSubmittedChange?.(next);
@@ -104,6 +185,10 @@ export const Question = ({
     },
     [selectionMode, setValue, value],
   );
+  const registerPrompt = useCallback(() => {
+    setPrompts((count) => count + 1);
+    return () => setPrompts((count) => count - 1);
+  }, []);
   const contextValue = useMemo(
     () => ({
       disabled: disabled || pending,
@@ -114,12 +199,15 @@ export const Question = ({
       text: value.text,
       toggleValue,
       promptId,
+      registerPrompt,
     }),
-    [disabled, pending, selectionMode, setText, toggleValue, value, promptId],
+    [disabled, pending, selectionMode, setText, toggleValue, value, promptId, registerPrompt],
   );
   const response: QuestionResponse = { selectedValues: value.selectedValues, text: value.text.trim() || undefined };
+  // Question validates its own answer (an option or text), so it handles submit before the Questionnaire does.
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    event.stopPropagation();
     if (disabled || submitting.current || submitted || (!response.selectedValues.length && !response.text)) return;
     submitting.current = true;
     setPending(true);
@@ -136,39 +224,47 @@ export const Question = ({
       setPending(false);
     }
   };
+  // Command or Control with Enter sends the answer from anywhere, the text included.
+  const handleKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    onKeyDownCapture?.(event);
+    if (event.defaultPrevented || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+    event.preventDefault();
+    form.current?.requestSubmit();
+  };
   return (
     <QuestionContext.Provider value={contextValue}>
-      <form
-        ref={form}
+      <Questionnaire
+        ref={(node: HTMLFormElement | null) => {
+          form.current = node;
+          assignRef(ref, node);
+        }}
         data-slot="question"
         data-state={submitted ? "submitted" : "open"}
-        className={cn("rounded-lg border bg-card p-4 text-[13px]", className)}
-        onSubmit={handleSubmit}
+        className={cn("gap-0 rounded-lg border bg-card p-4", className)}
+        onSubmitCapture={handleSubmit}
+        onKeyDownCapture={handleKeyDown}
         {...props}
       >
-        <motion.div
-          className="relative"
-          animate={{ height: height ?? "auto" }}
-          transition={reduced ? { duration: 0 } : submitted ? spring.exit : spring.smooth}
-        >
+        <div ref={panel} className="relative">
           <AnimatePresence initial={false} mode="popLayout">
             <motion.div
               key={submitted ? "summary" : "options"}
-              ref={content}
-              className="space-y-4"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0, pointerEvents: "none", transition: { duration: duration.instant, ease: leave } }}
-              transition={{ duration: duration.quick, ease: "linear" }}
+              transition={{ duration: duration.quick, ease: "linear", delay: 0.06 }}
             >
               {submitted ? (
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div role="status" className="min-w-0 flex-1 space-y-1">
-                    <p className="text-[12px] text-muted-foreground">Answer submitted</p>
-                    <div className="break-words font-medium">
-                      {typeof summary === "function"
-                        ? summary(response)
-                        : (summary ?? [...response.selectedValues, response.text].filter(Boolean).join(" · "))}
+                  <div role="status" className="flex min-w-0 flex-1 items-start gap-2">
+                    <IconCircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-good" />
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-[12.5px] text-muted-foreground">Answer sent</p>
+                      <div className="text-[14px] font-medium break-words">
+                        {typeof summary === "function"
+                          ? summary(response)
+                          : (summary ?? [...response.selectedValues, response.text].filter(Boolean).join(" · "))}
+                      </div>
                     </div>
                   </div>
                   <Button
@@ -179,158 +275,103 @@ export const Question = ({
                     disabled={disabled}
                     onClick={() => {
                       setSubmitted(false);
-                      requestAnimationFrame(() =>
-                        form.current
-                          ?.querySelector<HTMLButtonElement>("[data-slot=question-option]:not(:disabled)")
-                          ?.focus(),
-                      );
+                      requestAnimationFrame(() => {
+                        const options = "[data-question-option]:not([data-disabled]) input";
+                        const target =
+                          form.current?.querySelector<HTMLInputElement>(`${options}:checked`) ??
+                          form.current?.querySelector<HTMLInputElement>(options);
+                        target?.focus();
+                      });
                     }}
                   >
                     Change answer
                   </Button>
                 </div>
               ) : (
-                <>
+                <QuestionnaireItem
+                  name={itemName}
+                  multiple={selectionMode === "multiple"}
+                  aria-labelledby={prompts > 0 ? promptId : undefined}
+                  className="gap-4"
+                >
                   {children}
                   {error && (
-                    <p role="alert" className="text-destructive">
+                    <p role="alert" className="text-[12.5px] text-destructive">
                       {error}
                     </p>
                   )}
-                </>
+                </QuestionnaireItem>
               )}
             </motion.div>
           </AnimatePresence>
-        </motion.div>
-      </form>
+        </div>
+      </Questionnaire>
     </QuestionContext.Provider>
   );
 };
 
 export type QuestionPromptProps = HTMLAttributes<HTMLParagraphElement>;
 export const QuestionPrompt = ({ className, ...props }: QuestionPromptProps) => {
-  const { promptId } = useQuestion();
+  const { promptId, registerPrompt } = useQuestion();
+  useLayoutEffect(registerPrompt, [registerPrompt]);
   return (
-    <p
+    <QuestionnaireTitle
       id={promptId}
+      render={<p />}
       data-slot="question-prompt"
-      className={cn("font-medium text-[14px] text-foreground", className)}
+      className={cn("mb-0 [&:not(:has(~[data-slot=questionnaire-description]))]:mb-0", className)}
       {...props}
     />
   );
 };
+
 export type QuestionDescriptionProps = HTMLAttributes<HTMLParagraphElement>;
 export const QuestionDescription = ({ className, ...props }: QuestionDescriptionProps) => (
-  <p
-    data-slot="question-description"
-    className={cn("text-[13px] leading-relaxed text-muted-foreground", className)}
-    {...props}
-  />
+  <QuestionnaireDescription data-slot="question-description" className={className} {...props} />
 );
 
 export type QuestionOptionsProps = HTMLAttributes<HTMLDivElement>;
-export const QuestionOptions = ({ className, onKeyDown, ...props }: QuestionOptionsProps) => {
-  const { selectionMode, selectedValues, promptId, disabled } = useQuestion();
-  const id = useId();
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (selectionMode !== "single") return;
-    const radios = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)') ?? []);
-    const active = radios.find((radio) => radio.getAttribute("aria-checked") === "true") ?? radios[0];
-    radios.forEach((radio) => {
-      radio.tabIndex = radio === active ? 0 : -1;
-    });
-  }, [selectionMode, selectedValues, disabled]);
-  return (
-    <LayoutGroup id={id}>
-      <div
-        ref={ref}
-        data-slot="question-options"
-        // One stacking context for the group, so the traveling highlight passes under every label.
-        className={cn("isolate flex flex-wrap gap-2", className)}
-        role={selectionMode === "single" ? "radiogroup" : "group"}
-        aria-labelledby={promptId}
-        onKeyDown={(event) => {
-          onKeyDown?.(event);
-          if (
-            event.defaultPrevented ||
-            selectionMode !== "single" ||
-            !["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"].includes(event.key)
-          )
-            return;
-          const radios = Array.from(
-            event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)'),
-          );
-          if (!radios.length) return;
-          const current = radios.indexOf(document.activeElement as HTMLButtonElement);
-          const next =
-            event.key === "Home"
-              ? 0
-              : event.key === "End"
-                ? radios.length - 1
-                : (current + (["ArrowDown", "ArrowRight"].includes(event.key) ? 1 : -1) + radios.length) %
-                  radios.length;
-          event.preventDefault();
-          radios[next].focus();
-          if (radios[next].getAttribute("aria-checked") !== "true") radios[next].click();
-        }}
-        {...props}
-      />
-    </LayoutGroup>
-  );
-};
+export const QuestionOptions = ({ className, ...props }: QuestionOptionsProps) => (
+  <QuestionnaireChoices data-slot="question-options" className={className} {...props} />
+);
 
 export type QuestionOptionProps = Omit<ComponentProps<typeof Button>, "value"> & { value: string };
+/** A Questionnaire choice row. Button-only props (`variant`, `size`, `asChild`, `loading`) are accepted and ignored. */
 export const QuestionOption = ({
   children,
   className,
   disabled,
   onClick,
   value,
-  variant,
+  variant: _variant,
+  size: _size,
+  asChild: _asChild,
+  loading: _loading,
+  type: _type,
+  ref: _ref,
   ...props
 }: QuestionOptionProps) => {
   const question = useQuestion();
-  const reduced = useReducedMotion();
   const selected = question.selectedValues.includes(value);
   const multiple = question.selectionMode === "multiple";
-  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
-    onClick?.(event);
-    if (!event.defaultPrevented) question.toggleValue(value);
-  };
   return (
-    <Button
-      data-slot="question-option"
-      data-state={selected ? "checked" : "unchecked"}
-      aria-checked={selected}
-      role={multiple ? "checkbox" : "radio"}
-      className={cn(
-        "relative h-auto min-h-8 whitespace-normal rounded-full border px-3.5 py-1.5 text-[13px]",
-        className,
-      )}
+    <QuestionnaireChoice
+      {...(props as Omit<ComponentProps<typeof QuestionnaireChoice>, "value">)}
+      value={value}
+      checked={selected}
       disabled={question.disabled || disabled}
-      onClick={handleClick}
-      type="button"
-      variant={variant ?? "plain"}
-      {...props}
+      data-question-option=""
+      data-state={selected ? "checked" : "unchecked"}
+      className={className}
+      onChange={() => question.toggleValue(value)}
+      onClick={(event: MouseEvent<HTMLLabelElement>) => {
+        onClick?.(event as unknown as MouseEvent<HTMLButtonElement>);
+        // A second click on the chosen option clears it, as the earlier pill buttons did.
+        if (!event.defaultPrevented && !multiple && selected) question.toggleValue(value);
+      }}
     >
-      {(selected || multiple) && (
-        <motion.span
-          aria-hidden="true"
-          data-slot="question-highlight"
-          className="pointer-events-none absolute inset-0 -z-10 bg-accent-soft"
-          // An inline radius lets the shared layout animation keep the pill shape while it travels.
-          style={{ borderRadius: 9999 }}
-          layoutId={multiple || reduced ? undefined : "question-selection"}
-          initial={false}
-          animate={{ opacity: selected ? 1 : 0 }}
-          transition={
-            multiple || reduced ? { duration: selected ? duration.quick : duration.instant } : selectionSpring
-          }
-        />
-      )}
-      <span className="relative">{children ?? value}</span>
-    </Button>
+      {children ?? value}
+    </QuestionnaireChoice>
   );
 };
 
@@ -344,7 +385,11 @@ export const QuestionInput = ({ className, disabled, onChange, ...props }: Quest
   return (
     <Textarea
       data-slot="question-input"
-      className={cn("min-h-20 text-[13px]", className)}
+      className={cn(
+        "min-h-20 rounded-md border-input bg-background px-3 py-2.5 text-[14px] leading-5 data-[filled]:border-link",
+        className,
+      )}
+      data-filled={question.text.trim() ? "" : undefined}
       disabled={question.disabled || disabled}
       onChange={handleChange}
       value={question.text}
@@ -352,22 +397,39 @@ export const QuestionInput = ({ className, disabled, onChange, ...props }: Quest
     />
   );
 };
+
 export type QuestionActionsProps = HTMLAttributes<HTMLDivElement>;
 export const QuestionActions = ({ className, ...props }: QuestionActionsProps) => (
-  <div data-slot="question-actions" className={cn("flex items-center justify-end gap-2", className)} {...props} />
+  <QuestionnaireActions
+    data-slot="question-actions"
+    className={cn("flex items-center justify-end gap-2", className)}
+    {...props}
+  />
 );
+
 export type QuestionSubmitProps = ComponentProps<typeof Button> & { children?: ReactNode };
-export const QuestionSubmit = ({ children = "Submit", disabled, ...props }: QuestionSubmitProps) => {
+export const QuestionSubmit = ({
+  children = "Submit",
+  disabled,
+  loading,
+  asChild: _asChild,
+  variant = "default",
+  size = "default",
+  ref,
+  ...props
+}: QuestionSubmitProps) => {
   const question = useQuestion();
   const hasResponse = question.selectedValues.length > 0 || question.text.trim().length > 0;
   return (
-    <Button
-      loading={question.pending}
+    <QuestionnaireSubmit
+      ref={ref}
+      variant={variant}
+      size={size}
+      render={<Button variant={variant} size={size} loading={question.pending || loading} />}
       disabled={question.disabled || disabled || !hasResponse}
-      type="submit"
       {...props}
     >
       {children}
-    </Button>
+    </QuestionnaireSubmit>
   );
 };

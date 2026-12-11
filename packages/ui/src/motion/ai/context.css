@@ -1,7 +1,12 @@
-/* Ring value motion uses spring.smooth in context.tsx. Overlay motion comes from the kit. */
+/* Context: the ring and the percentage count on spring.smooth in context.tsx (spring.exit when
+   usage drops), the bar on the kit Progress spring, and the card on the kit hover card motion.
+   Model selector: menus and the search dialog use the kit overlay motion. */
 .ai-context-trigger {
   color: var(--foreground);
-  transition: color var(--dur-quick) linear;
+  transition:
+    color var(--dur-quick) linear,
+    background-color var(--dur-quick) linear,
+    border-color var(--dur-quick) linear;
 }
 .ai-context-trigger[data-warning],
 .ai-context-status[data-warning] {
@@ -10,9 +15,18 @@
 .ai-context-status:not([data-warning]) {
   color: var(--good);
 }
+.ai-context-progress [data-slot="progress-indicator"] {
+  transition: background-color var(--dur-quick) linear;
+}
+.ai-context-progress[data-warning] [data-slot="progress-indicator"] {
+  background-color: var(--warn);
+}
+/* The dialog close button sits at the right end of the search row. The input stops short of it,
+   so the input focus ring does not run around the close button. */
 .ai-model-selector [data-slot="command-input-wrapper"] {
   height: auto;
   min-height: 48px;
+  padding-right: 44px;
 }
 .ai-model-selector [data-slot="command-list"] {
   max-height: min(360px, calc(100dvh - 200px));
@@ -24,12 +38,6 @@
 .ai-model-selector [data-slot="command-item"] {
   transition: background-color var(--dur-instant) linear;
 }
-.ai-model-logo[data-provider="quarry"] {
-  border-radius: var(--radius-md);
-}
-.ai-model-logo[data-provider="tidewater"] {
-  border-radius: 50%;
-}
 @media (forced-colors: active) {
   .ai-context-trigger,
   .ai-context-status {
@@ -40,7 +48,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ai-context-trigger,
   .ai-model-selector [data-slot="command-item"] {
     transition: none;
   }

@@ -23,6 +23,7 @@ import {
   type AttachmentData,
   type AttachmentVariant,
 } from "@sift-design/ui/ai/attachments";
+import { AttachmentTrigger } from "@sift-design/ui/attachment";
 import {
   Artifact,
   ArtifactHeader,
@@ -65,9 +66,15 @@ const startingFiles: AttachmentData[] = [
   },
 ];
 
+const sectionTitles: Record<AttachmentVariant, string> = {
+  grid: "Previews",
+  inline: "Inline references",
+  list: "Details",
+};
+
 function AttachmentsDemo() {
   const [files, setFiles] = useState(startingFiles);
-  const [status, setStatus] = useState("Three attachments are ready.");
+  const [status, setStatus] = useState("Three attachments are ready to send with the market plan.");
   const nextId = useRef(1);
   const add = () => {
     const id = nextId.current++;
@@ -84,16 +91,71 @@ function AttachmentsDemo() {
     };
     reader.readAsDataURL(file);
   };
+  const remove = (file: AttachmentData) => {
+    setFiles((previous) => previous.filter((item) => item.id !== file.id));
+    setStatus(`${getAttachmentLabel(file)} removed.`);
+  };
   return (
-    <div className="w-full space-y-5">
+    <div className="flex w-full flex-col gap-5">
+      {(["grid", "inline", "list"] as AttachmentVariant[]).map((variant) => (
+        <section key={variant} className="flex flex-col gap-2" aria-label={`${sectionTitles[variant]} (${variant})`}>
+          <h4 className="text-[12px] font-medium text-muted-foreground">
+            {sectionTitles[variant]} <span className="font-mono font-normal">{variant}</span>
+          </h4>
+          <Attachments variant={variant}>
+            {files.map((file) => {
+              const label = getAttachmentLabel(file);
+              return (
+                <Attachment key={file.id} data={file} onRemove={() => remove(file)}>
+                  <AttachmentHoverCard openDelay={200}>
+                    <AttachmentHoverCardTrigger asChild>
+                      <AttachmentTrigger aria-label={`Preview ${label}`} />
+                    </AttachmentHoverCardTrigger>
+                    <AttachmentHoverCardContent>
+                      <div className="flex w-56 flex-col gap-2">
+                        {file.type === "file" && file.mediaType.startsWith("image/") && (
+                          <img
+                            src={file.url}
+                            alt="Herb plant on the retail bench"
+                            className="h-32 w-full rounded-md bg-subtle object-cover"
+                          />
+                        )}
+                        <div className="flex flex-col gap-0.5">
+                          <p className="truncate font-medium">{label}</p>
+                          <p className="text-muted-foreground">
+                            {file.type === "source-document"
+                              ? "Source: Friday market handover."
+                              : "Attached to the Saturday market plan."}
+                          </p>
+                        </div>
+                        <p className="font-mono text-[12px] text-muted-foreground">{file.mediaType}</p>
+                      </div>
+                    </AttachmentHoverCardContent>
+                  </AttachmentHoverCard>
+                  <AttachmentPreview />
+                  <AttachmentInfo showMediaType={variant === "list"} />
+                  <AttachmentRemove label={`Remove ${label}`} />
+                </Attachment>
+              );
+            })}
+            {files.length === 0 && (
+              <AttachmentEmpty key="empty">No attachments. Add a sample file to begin.</AttachmentEmpty>
+            )}
+          </Attachments>
+        </section>
+      ))}
+      <p role="status" className="text-[12px] text-muted-foreground">
+        {status}
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="outline" onClick={add}>
-          <IconPlus aria-hidden className="size-4" />
+          <IconPlus aria-hidden />
           Add sample file
         </Button>
         <Button
           size="sm"
           variant="ghost"
+          disabled={files.length === 0}
           onClick={() => {
             setFiles([]);
             setStatus("All attachments removed.");
@@ -112,66 +174,6 @@ function AttachmentsDemo() {
           Reset files
         </Button>
       </div>
-      {(["grid", "inline", "list"] as AttachmentVariant[]).map((variant) => (
-        <section key={variant} className="space-y-2" aria-label={`${variant} attachments`}>
-          <h4 className="text-[12px] font-medium">
-            {variant === "grid"
-              ? "Image and file previews"
-              : variant === "inline"
-                ? "Inline references"
-                : "Files and source details"}
-          </h4>
-          <Attachments variant={variant}>
-            {files.map((file) => (
-              <Attachment
-                key={file.id}
-                data={file}
-                onRemove={() => {
-                  setFiles((previous) => previous.filter((item) => item.id !== file.id));
-                  setStatus(`${getAttachmentLabel(file)} removed.`);
-                }}
-              >
-                <AttachmentHoverCard openDelay={200}>
-                  <AttachmentHoverCardTrigger asChild>
-                    <button
-                      type="button"
-                      className={`ai-attachment-preview-button min-w-0 text-left outline-none ${variant === "grid" ? "block w-full" : "flex flex-1 items-center gap-2"}`}
-                    >
-                      <AttachmentPreview />
-                      <AttachmentInfo showMediaType={variant === "list"} />
-                    </button>
-                  </AttachmentHoverCardTrigger>
-                  <AttachmentHoverCardContent>
-                    <div className="space-y-2">
-                      {file.type === "file" && file.mediaType.startsWith("image/") && (
-                        <img
-                          src={file.url}
-                          alt="Herb plant on the retail bench"
-                          className="h-32 w-48 rounded-lg bg-subtle object-cover"
-                        />
-                      )}
-                      <p className="font-medium">{getAttachmentLabel(file)}</p>
-                      <p className="text-muted-foreground">
-                        {file.type === "source-document"
-                          ? "Source: Friday market handover."
-                          : "Attached to the Saturday market plan."}
-                      </p>
-                      <p className="font-mono text-[12px] text-muted-foreground">{file.mediaType}</p>
-                    </div>
-                  </AttachmentHoverCardContent>
-                </AttachmentHoverCard>
-                <AttachmentRemove label={`Remove ${getAttachmentLabel(file)} from ${variant} view`} />
-              </Attachment>
-            ))}
-            {files.length === 0 && (
-              <AttachmentEmpty key="empty">No attachments. Add a sample file to begin.</AttachmentEmpty>
-            )}
-          </Attachments>
-        </section>
-      ))}
-      <p role="status" className="text-[12px] text-muted-foreground">
-        {status}
-      </p>
     </div>
   );
 }

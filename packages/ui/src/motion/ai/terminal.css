@@ -1,23 +1,6 @@
-/* SGR colors use semantic ink tokens in both themes, not terminal palette values. */
+/* Terminal output colors map ANSI SGR codes to semantic ink tokens, so both
+   themes switch with the tokens and never use literal terminal hues. */
 .ai-terminal {
-  --terminal-color-30: var(--muted);
-  --terminal-color-31: var(--danger);
-  --terminal-color-32: var(--good);
-  --terminal-color-33: var(--warn);
-  --terminal-color-34: var(--ink);
-  --terminal-color-35: var(--danger);
-  --terminal-color-36: var(--accent);
-  --terminal-color-37: var(--ink);
-  --terminal-color-90: var(--muted);
-  --terminal-color-91: var(--danger);
-  --terminal-color-92: var(--good);
-  --terminal-color-93: var(--warn);
-  --terminal-color-94: var(--ink);
-  --terminal-color-95: var(--danger);
-  --terminal-color-96: var(--accent);
-  --terminal-color-97: var(--ink);
-}
-.dark .ai-terminal {
   --terminal-color-30: var(--muted);
   --terminal-color-31: var(--danger);
   --terminal-color-32: var(--good);
@@ -38,41 +21,19 @@
 .ai-terminal-dim {
   color: var(--muted) !important;
 }
-.ai-terminal-content:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -3px;
+
+/* The running status fades in over 140ms and leaves at once when the command stops. */
+[data-slot="terminal-status"] {
+  animation: ai-terminal-status-in var(--dur-quick) linear;
 }
-.ai-terminal-cursor {
-  display: inline-block;
-  width: 7px;
-  height: 14px;
-  margin-left: 4px;
-  vertical-align: -2px;
-  background: var(--ink);
-  animation: ai-terminal-activity 1s steps(2, jump-none) infinite;
-}
-@keyframes ai-terminal-activity {
-  50% {
-    opacity: 0.25;
-  }
-}
-.ai-terminal-chevron {
-  transition: transform var(--spring-snappy-duration) var(--spring-snappy);
-}
-.ai-stack-toggle:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -3px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .ai-terminal-cursor {
-    animation: none;
-  }
-  .ai-terminal-chevron {
-    transition: none;
+@keyframes ai-terminal-status-in {
+  from {
+    opacity: 0;
   }
 }
 
-/* Outcome segments share the bar; a 2px surface gap separates neighbors. */
+/* Test results: outcome segments share the bar, and a 2px gap separates neighbors.
+   Widths follow new results on the smooth spring. */
 .test-results-segment {
   transition: flex-grow var(--spring-smooth-duration) var(--spring-smooth);
 }

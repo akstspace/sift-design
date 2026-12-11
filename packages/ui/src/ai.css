@@ -1,6 +1,6 @@
 /*
  * Optional AI elements: chat, reasoning, tools, code and voice components,
- * restyled from AI Elements. Import it after the kit theme:
+ * built on the shadcn/ui AI Elements patterns. Import it after the kit theme:
  *
  *   @import "@sift-design/ui/theme.css";
  *   @import "@sift-design/ui/ai.css";

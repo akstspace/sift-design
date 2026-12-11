@@ -1,6 +1,8 @@
 # AI elements
 
-The AI components cover chat, reasoning, tool calls, code and developer output, workflow canvases, and voice. They are adapted from [AI Elements](https://elements.ai-sdk.dev) 1.9.1 and keep its component names and props, so code written against the upstream documentation keeps working. The styling, motion, demos, and documentation follow Sift Design. Each section ends with its changes from upstream and a link to the upstream reference. Six components are kit additions with no upstream: the assistant dock, slash menu, conversation notice, action card, agent review, and activity log. They cover an assistant that works inside a product.
+The AI components cover chat, reasoning, tool calls, code and developer output, workflow canvases, and voice. They follow shadcn/ui [AI Elements](https://ui.shadcn.com/docs/ai-elements): patterns for agent interfaces built from the kit `Trace`, `CodeBlock`, `MessageScroller`, `Message`, `Bubble`, `Attachment` and `Questionnaire` components. Each component keeps the names and props of the earlier [AI SDK Elements](https://elements.ai-sdk.dev) 1.9.1 version, so code written against either reference keeps working. The styling, motion, demos, and documentation follow Sift Design. Each section ends with its changes from upstream and a link to the upstream reference.
+
+Twenty-six components are rebuilt on the shadcn/ui parts, as the shadcn/ui migration guide describes. shadcn/ui did not rebuild 23 elements, such as the workflow canvas, the voice components, the artifact and the web preview. The kit keeps its Sift versions of those, adapted from AI SDK Elements, and their sections say so. Six components are kit additions with no upstream: the assistant dock, slash menu, conversation notice, action card, agent review, and activity log. They cover an assistant that works inside a product.
 
 Load them after the kit theme. `ai.css` adds the AI component motion and points Tailwind at the AI sources:
 
@@ -18,8 +20,10 @@ Use only the parts your product needs. A support inbox may need messages, attach
 
 - **Chat pills.** A person's message is an end-aligned pill: fully rounded on one line, a 20px radius when it wraps, and at most 80% of the row. Assistant replies are plain prose with no bubble. Suggestions, attachment references, file chips, and toolbar toggles are pills too.
 - **Streaming.** Streamed text appears as it arrives, without a per-word animation. Containers grow with a spring instead of jumping. A shimmer, caret, ring, or moving edge marker shows only while the work is real, and stops on the next frame after it ends. Under reduced motion these signals become static or opacity-only.
-- **Disclosure.** Reasoning, tools, tasks, sources, commits, stack traces, and test suites open on `spring.smooth` and close on the shorter `spring.exit`, using the kit `Collapsible`. Status labels cross-fade in **140ms** and leave in **80ms**.
-- **Copy.** Every copy action uses `CopyStateIcon` from `@sift-design/ui/ai/copy-icon`. The check pops in on `spring.lively`, the return to the copy icon settles on `spring.snappy`, and the old icon leaves on `spring.exit`. Nothing animates on first render.
+- **Steps.** Reasoning, tool calls, sources, plans, tasks, queues, subagents, commits, terminals, stack traces, and test runs are lines in the kit [`Trace`](display.md#trace): an icon, a title, an optional mono description, and a status. A running line shimmers only while the work runs.
+- **Disclosure.** A step that opens uses `TraceCollapsible`, built on the kit `Collapsible`: it opens on `spring.smooth` and closes on the shorter `spring.exit`. Do not animate the height a second time inside it. Status labels cross-fade in **140ms** and leave in **80ms**.
+- **Code.** Tool input and output, terminal output, stack frames, failing tests, and fenced code in messages render in the kit [`CodeBlock`](display.md#code-block), at `size="sm"` inside a Trace. All highlighting uses one shared highlighter and the kit `--code-*` colors.
+- **Copy.** Copy actions in the AI components use `CopyStateIcon` from `@sift-design/ui/ai/copy-icon`. The check pops in on `spring.lively`, the return to the copy icon settles on `spring.snappy`, and the old icon leaves on `spring.exit`. The kit `CodeBlockCopyButton` has its own swap on `spring.snappy`. Nothing animates on first render.
 - **Status.** Running, done, failed, and denied states use an icon and a word, never color alone. Danger is for failures; a major version or a context limit uses the warning color.
 - **Honest numbers.** Durations, token counts, percentages, hashes, and versions use mono type with tabular figures. A counter that changes, such as the context percentage, counts on the same spring as its graphic.
 - **No remote assets.** Logos, favicons, avatars, and the assistant persona are drawn locally. Streamdown plugins for math, diagrams, and code highlighting are opt-in through the `plugins` prop; fenced code in messages uses the kit `CodeBlock`.
@@ -81,35 +85,37 @@ function LocalChat({ messages, streaming, submit, stop }) {
 }
 ```
 
-Upstream reference: [AI Elements chatbot](https://elements.ai-sdk.dev/examples/chatbot).
+Upstream reference: [shadcn/ui AI Elements Chat](https://ui.shadcn.com/docs/ai-elements/radix/chat).
 
 ## Conversation
 
-**When:** show a message history that follows new messages until the reader scrolls away.
+**When:** show a message thread that follows the reply while the reader is at the latest message, and keeps their place when they scroll back.
 
-**Structure:** `Conversation` contains `ConversationContent` and `ConversationScrollButton`. Put messages or `ConversationEmptyState` inside the content. `ConversationDownload` defaults to a top-right icon button inside the root. Use `className="static"` to place it in a separate toolbar.
+**Structure:** `Conversation` sets up the kit Message Scroller with auto-scroll. `ConversationContent` renders its scrolling viewport and the message list. Wrap each message in `MessageScrollerItem` from `@sift-design/ui/message-scroller`, with a stable `messageId`. Set `scrollAnchor` on the person's messages. `ConversationScrollButton` sits after the content, inside `Conversation`. Put `ConversationEmptyState` inside the content when there are no messages. `ConversationDownload` defaults to a top-right icon button. Use `className="static"` to place it in a separate toolbar.
 
-**Props:** `Conversation` retains the `use-stick-to-bottom` props, including `initial`, `resize`, `instance`, and `contextRef`. `ConversationContent` accepts `scrollClassName` for the scrolling viewport. `ConversationEmptyState` accepts `title`, `description`, `icon`, or custom `children`. The scroll button accepts all kit button props. Its `onClick` can cancel scrolling with `event.preventDefault()`.
+**Props:** `Conversation` accepts div props, `children` (a node, or a function that receives the context), and `contextRef`. `initial={false}` opens the thread at its first message. Any other value opens it at the latest message. `resize`, `damping`, `stiffness`, `mass`, `targetScrollTop`, and `instance` are kept so older code compiles. They have no effect, because the Message Scroller owns scrolling. `aria-label`, `aria-labelledby`, and the `aria-live` family set on `Conversation` are moved to the viewport and the message list.
 
-`ConversationDownload` accepts `messages`, `filename` (default `conversation.md`), and `formatMessage(message, index)`. `messagesToMarkdown(messages, formatMessage?)` returns the same transcript without downloading it. Both APIs infer the message type, including `UIMessage` metadata and IDs. The existing `{ formatMessage }` options form remains supported. Messages with only `role` and `parts` also remain supported.
+`ConversationContext` holds `isAtBottom`, `escapedFromLock`, `scrollToBottom(animation?)`, `stopScroll()`, `scrollRef`, and `contentRef`. `ConversationAnimation` is `"instant"`, `"smooth"`, or a spring object. A spring object scrolls smoothly. `ConversationContent` accepts div props for the message list and `scrollClassName` for the viewport. `ConversationEmptyState` accepts `title`, `description`, `icon`, or custom `children`. `ConversationScrollButton` accepts kit button props. Its defaults are `variant="outline"`, `size="icon-sm"`, and `aria-label="Scroll to latest message"`. Call `event.preventDefault()` in its `onClick` to cancel the jump.
 
-The default formatter concatenates text parts without a separator. It prefixes each message with `**Role:** ` and separates messages with two newlines. It excludes tool payloads and reasoning. The formatter can include other parts explicitly. Downloads use a local Blob and release the object URL after use.
+`ConversationDownload` accepts `messages`, `filename` (default `conversation.md`), and `formatMessage(message, index)`. `messagesToMarkdown(messages, formatMessage?)` returns the same transcript without a download. The options form `{ formatMessage }` also works. The default format prefixes each message with `**Role:** `, joins its text parts, and puts two newlines between messages. Tool payloads and reasoning are left out.
 
-**Motion:** the jump button uses `spring.snappy` for arrival and `spring.exit` for departure. Their visual durations are **200ms** and **160ms**. CSS curves settle over **358ms** and **335ms**. Opacity uses `duration.quick` (**140ms linear**) on arrival and `duration.instant` (**80ms leave**) on departure. The button stays mounted so interrupted transitions can reverse. The empty state uses a **140ms linear fade**. Scrolling retains the dependency's smooth behavior. Scroll physics are separate from the motion tokens.
+**Motion:** while the reader is at the latest message, the thread follows a growing reply on every frame. A wheel, touch, or navigation key that moves away from the end stops following. New text then does not move the view. When a person sends a message with `scrollAnchor`, the scroller settles that message near the top, with **64px** of the previous message still visible. The reply streams under it. Earlier messages added above the view do not move it.
 
-**Reduced motion:** initial, resize, and jump scrolling use `instant`. The jump button only fades. The empty state retains its short fade. An externally supplied `instance` controls its own scrolling behavior.
+The scroll button rises on `spring.snappy` with a **140ms** linear fade (`duration.quick`). It leaves on `spring.exit` with an **80ms** fade (`duration.instant`, `leave`). It stays mounted, so a quick scroll back and forth reverses it mid-way. A click scrolls smoothly when the latest message is up to **3** screens away, and jumps at once from further away.
 
-**Accessibility:** the root has `role="log"` and a polite live region. Set `aria-label` to identify the conversation. Content is keyboard focusable and has an inset focus outline. The jump button has an accessible name. Hidden jump controls are inert and cannot receive focus. Download labels describe the file action. Use stable message keys so existing messages do not replay arrival motion.
+**Reduced motion:** the button only fades. Every jump to the latest message is instant.
+
+**Accessibility:** the viewport is a named, focusable region (default name "Conversation"), with an inset focus ring. The message list has `role="log"` and announces additions politely. Set `aria-live="off"` when a separate status line reports progress, so each streamed word is not read out. The scroll button is inert while hidden. After a jump, focus moves to the viewport, because the button disappears. Use stable keys so existing messages do not mount again.
 
 **Changes from upstream:**
 
-- Uses the kit theme, icon set, focus treatment, and motion tokens.
-- Adds a named jump button, cancellable click handling, and a calm empty-state fade.
-- Retains the download and formatter exports, callback signature, and default transcript format from the current source.
-- Also accepts the earlier options-object formatter API and messages with only `role` and `parts`.
-- Supports a cancellable download click and delays object-URL release until the browser can consume it.
-- No upstream features were skipped.
-- Adds viewport styling through `scrollClassName` without replacing scroll behavior.
+- Built on the kit Message Scroller, as in the Chat pattern. `use-stick-to-bottom` is no longer used.
+- Every earlier export and prop is kept. The stick-to-bottom tuning props are accepted and ignored.
+- A render-prop child and `contextRef` receive a working context built on the scroller.
+- Accessible names and live settings given to `Conversation` reach the region and the log.
+- The scroll button chooses smooth or instant by distance, and moves focus to the thread after the jump.
+- `ConversationEmptyState`, `ConversationDownload`, and `messagesToMarkdown` are unchanged. Downloads use a local Blob and release the URL after one second.
+- Add a reply as a new item after the person's message. Do not swap one item for another at the same count. The scroller treats an equal count as a reorder and returns to the first anchor.
 
 ```tsx
 import {
@@ -117,305 +123,357 @@ import {
   ConversationContent,
   ConversationEmptyState,
   ConversationScrollButton,
-  ConversationDownload,
-  type ConversationMessage,
 } from "@sift-design/ui/ai/conversation";
+import { Message, MessageContent, MessageResponse } from "@sift-design/ui/ai/message";
+import { MessageScrollerItem } from "@sift-design/ui/message-scroller";
 
-const messages: ConversationMessage[] = [
-  { role: "user", parts: [{ type: "text", text: "What needs attention today?" }] },
-  { role: "assistant", parts: [{ type: "text", text: "Check the misting nozzles on bench 3." }] },
-];
+type Line = { id: string; role: "user" | "assistant"; text: string };
 
-function GreenhouseConversation() {
+function PropagationThread({ lines, streamingId }: { lines: Line[]; streamingId?: string }) {
   return (
-    <div className="w-full min-w-0">
-      <ConversationDownload messages={messages} filename="greenhouse-notes.md" className="static" />
-      <Conversation className="h-80 flex-none" aria-label="Greenhouse planning">
-        <ConversationContent>
-          {messages.length ? (
-            messages.map((message, index) => (
-              <p key={index}>{message.parts.map((part) => (part.type === "text" ? part.text : "")).join("\n")}</p>
-            ))
-          ) : (
-            <ConversationEmptyState
-              title="No inspection notes yet"
-              description="Ask about the next greenhouse check."
-            />
-          )}
-        </ConversationContent>
-        <ConversationScrollButton />
-      </Conversation>
-    </div>
+    <Conversation className="h-96 flex-none" aria-label="Propagation house conversation">
+      <ConversationContent>
+        {lines.length ? (
+          lines.map((line) => (
+            <MessageScrollerItem key={line.id} messageId={line.id} scrollAnchor={line.role === "user"}>
+              <Message from={line.role}>
+                <MessageContent>
+                  {line.role === "user" ? (
+                    line.text
+                  ) : (
+                    <MessageResponse isAnimating={line.id === streamingId}>{line.text}</MessageResponse>
+                  )}
+                </MessageContent>
+              </Message>
+            </MessageScrollerItem>
+          ))
+        ) : (
+          <ConversationEmptyState title="No messages yet" description="Ask about the propagation house." />
+        )}
+      </ConversationContent>
+      <ConversationScrollButton />
+    </Conversation>
   );
 }
 ```
 
-Upstream reference: [AI Elements Conversation](https://elements.ai-sdk.dev/components/conversation).
+Upstream reference: [shadcn/ui AI Elements Chat](https://ui.shadcn.com/docs/ai-elements/radix/chat).
 
 ## Suggestion
 
-**When:** offer short questions or actions that help a person start a conversation. Let the person review consequential requests before sending them.
+**When:** offer short prompts that a person can send in one press, above the composer. Use the label as the message, as it is written. For a request with consequences, fill the draft instead, so the person can review it.
 
-**Structure:** `Suggestions` wraps a horizontal scroll area. Place `Suggestion` buttons inside it. Each button displays its `suggestion` text unless `children` supplies a custom label.
+**Structure:** `Suggestions` renders one row that scrolls sideways when the prompts do not fit. Put `Suggestion` buttons inside it. Each button shows its `suggestion` text, unless `children` gives a custom label.
 
-**Props:** `Suggestions` retains scroll-area props. Its `className` styles the inner row, as upstream does. Set `aria-label` to describe the set. `Suggestion` requires `suggestion`. Its `onClick(suggestion)` receives that string. Kit button props include `variant`, `size`, `disabled`, and `loading`. Defaults are `variant="outline"`, `size="sm"`, and `type="button"`.
+**Props:** `Suggestions` accepts div props. Its default name is "Suggested messages". Set `aria-label` to describe the set. `Suggestion` requires `suggestion`, and `onClick(suggestion)` receives that string. It accepts the other kit button props, such as `variant`, `size`, and `disabled`. Defaults are `variant="outline"`, `size="sm"`, and `type="button"`.
 
-**Motion:** pills use `spring.press` at **120ms visual duration**, with **0 bounce**, scaling to **0.97** while pressed. The CSS curve settles over **263ms**. Colors and focus feedback use `duration.quick` (**140ms**). The row has no entrance animation.
+**Motion:** a pill gives under the press: it scales to **0.97** on `spring.press`, through the kit button. The edge that has more to show fades out over **24px**. The fade follows the scroll position, over the first and last **48px** of travel. Browsers without scroll-driven animations show no fade. The row has no entrance.
 
-**Reduced motion:** scale is removed. Color and focus feedback remain. Horizontal scrolling follows native input.
+**Reduced motion:** the press scale is removed. Color and focus feedback stay. The edge fade is static masking that follows the scroll, so it stays.
 
-**Accessibility:** suggestions are real buttons with visible focus rings. The row reserves space for focus outlines. Keyboard focus brings off-screen buttons into view. The scroll viewport is keyboard focusable and named. Keep labels short and specific. Do not use selection roles for buttons that fill a draft.
+**Accessibility:** the row is a named group of real buttons, and each button is in the tab order. The Left and Right arrow keys also move between enabled suggestions, and Home and End go to the first and last. Arrow keys follow the reading direction in right-to-left layouts. A focused pill scrolls clear of the fade. The row keeps **4px** of room around the pills so focus rings are not clipped. The scrollbar is hidden; touch, trackpad, and keyboard still scroll the row.
 
 **Changes from upstream:**
 
-- Uses semantic colors, pill shapes, and the shared press spring.
-- Adds a named scroll region and space around focus rings.
-- Retains the callback signature, inner-row `className`, and horizontal scrolling behavior.
+- Follows the Suggestion pattern: a div row with outline, small, non-shrinking Buttons instead of a ScrollArea. `SuggestionsProps` is now div props.
+- The kit has no `scroll-fade-x` or `scrollbar-none` utility, so the row adds its own scroll-driven fade and hides its scrollbar.
+- Adds arrow-key, Home, and End movement inside the row, and a default group name.
+- Pills are fully round, with **13px** labels. The callback signature and every export are kept.
 
 ```tsx
-import { useState } from "react";
 import { Suggestion, Suggestions } from "@sift-design/ui/ai/suggestion";
-import { Input } from "@sift-design/ui/input";
 
-function GreenhouseSuggestions() {
-  const [draft, setDraft] = useState("");
+const prompts = ["Show the inspection notes", "Draft a handover for John", "Check the watering schedule"];
+
+function GreenhouseSuggestions({ busy, send }: { busy: boolean; send: (text: string) => void }) {
   return (
-    <div className="w-full min-w-0 space-y-3">
-      <Suggestions aria-label="Greenhouse questions">
-        <Suggestion suggestion="Show the inspection notes" onClick={setDraft} />
-        <Suggestion suggestion="Draft a handover for John" onClick={setDraft} />
-        <Suggestion suggestion="Check the watering schedule" onClick={setDraft} />
-      </Suggestions>
-      <label htmlFor="question" className="block text-[13px]">
-        Question to review
-      </label>
-      <Input id="question" value={draft} onChange={(event) => setDraft(event.target.value)} />
-    </div>
+    <Suggestions aria-label="Greenhouse questions">
+      {prompts.map((prompt) => (
+        <Suggestion key={prompt} suggestion={prompt} disabled={busy} onClick={send} />
+      ))}
+    </Suggestions>
   );
 }
 ```
 
-Upstream reference: [AI Elements Suggestion](https://elements.ai-sdk.dev/components/suggestion).
+Upstream reference: [shadcn/ui AI Elements Suggestion](https://ui.shadcn.com/docs/ai-elements/radix/suggestion).
 
 ## Message
 
-**When:** show a conversation with user messages and assistant responses. User messages use a bubble. Assistant responses use plain prose.
+**When:** show one turn of a conversation. The person's message sits in a bubble at the end side. The assistant's answer is plain prose at full width.
 
-**Structure:** `Message from` contains `MessageContent`, optional `MessageAttachments` with `MessageAttachment`, and `MessageToolbar` with `MessageActions` and `MessageAction`. Use `MessageResponse` inside the content for streamed Markdown. For answer versions, wrap `MessageBranchContent` and `MessageBranchSelector` in `MessageBranch`. Put one answer inside each branch child. The selector contains `MessageBranchPrevious`, `MessageBranchPage`, and `MessageBranchNext`.
+**Structure:** `Message from` renders the kit Message and passes the role down. `MessageContent` renders the kit message body. For the person, it wraps the children in a muted `Bubble`. Use `MessageResponse` inside the content for streamed Markdown. `MessageAttachments` holds `MessageAttachment` chips above the person's bubble. `MessageToolbar` holds `MessageActions` (the kit message footer) with `MessageAction` buttons, and an optional branch selector. For answer versions, put one answer per child in `MessageBranchContent`, and `MessageBranchPrevious`, `MessageBranchPage`, and `MessageBranchNext` in `MessageBranchSelector`. Wrap both in `MessageBranch`.
 
-**Props:** `Message.from` accepts the message role. `MessageAction` accepts button props plus `tooltip` and `label`. `MessageBranch` accepts `defaultBranch=0` and `onBranchChange(index)`. Navigation wraps between the first and last answers. `MessageBranchSelector` accepts all `ButtonGroup` props, including `orientation`. Its optional `from` prop remains available for older consumers. `MessageAttachment.data` accepts a file message part with `url`, `mediaType`, and optional `filename`. `onRemove` adds a named remove button. `MessageResponse` accepts all `Streamdown` props, including `children`, `isAnimating`, `components`, `plugins`, and `mode`. Streamdown is the Markdown renderer. Set `isAnimating` only while text arrives. The application owns streaming, copy feedback, retry, and helpful state.
+**Props:** `Message.from` takes the message role. `MessageAction` accepts button props plus `label` and `tooltip`. `label` becomes the accessible name. An icon button shows `tooltip`, or else its `label`, in a tooltip. Defaults are `variant="ghost"` and `size="icon-sm"`. `MessageBranch` accepts `defaultBranch` (default `0`) and `onBranchChange(index)`. Navigation wraps from the last answer to the first. `MessageBranchSelector` accepts `ButtonGroup` props and an optional `from`. `MessageAttachment` takes a file part as `data` and an optional `onRemove`, which adds a named remove button.
 
-**Motion:** branch navigation cross-fades with a **14px** directional entrance and **10px** opposite exit. Entrance uses `spring.smooth` (**280ms** visual duration, no bounce), with a `duration.quick` (**140ms**) fade. Exit uses `spring.exit` (**160ms** visual duration, no bounce), with `duration.instant` (**80ms**) and `leave` for opacity. All answers stay mounted. Inactive answers do not affect layout or receive input. Actions change opacity on hover or focus over **140ms**. Streamed words do not replay an entrance. The specimen confirms copy in place with `spring.snappy`, a **140ms** fade, and an **80ms** exit fade.
+`MessageResponse` accepts all Streamdown props. Set `isAnimating` only while text arrives. `controls` and `animated` default to `false`. Fenced code renders with the kit `CodeBlock`, with a language label and a copy button. The copy button stays disabled until the closing fence arrives. `lineNumbers`, the `noLineNumbers` fence flag, and `codeBlockMaxHeight` (default **400px**) apply to it. The application owns streaming, copy feedback, retry, and feedback state.
 
-**Reduced motion:** branches use **140ms** entrance and **80ms** exit fades without travel or springs. The specimen removes copy-icon scale. Optional renderer text animations are disabled by the reduced-motion stylesheet.
+**Motion:** messages do not use layout projection. Inside a scrolling thread it would replay every scroll correction as movement. Add an arrival motion in the thread, around the message, as the Conversation example does.
 
-**Accessibility:** name icon actions with `label`, `tooltip`, or `aria-label`. Branch navigation uses real buttons. The page count announces changes politely. Inactive answers are inert and hidden from assistive technology. Attachment removal remains visible and keyboard reachable. Use a separate status for response completion, rather than announcing each streamed word. The specimen reports copy failures without claiming success.
+While `isAnimating` is true, the answer's frame grows to each new line on `spring.smooth` (**280ms** visual duration, no bounce), so a thread that follows it glides. The frame clips only while it moves. A cleared or restarted answer snaps to its new height. Streamed words have no entrance of their own.
+
+Actions are quiet until the reader reaches for them. With a mouse or trackpad, they fade in over **140ms** (linear) on hover or keyboard focus, and fade out over **80ms**. On touch screens they stay visible and work with one tap.
+
+Changing the answer version fades the old answer out over **80ms** while it moves **10px** away on `spring.exit`. The new answer waits for that fade, then slides **14px** in from the side it comes from on `spring.smooth`, with a **140ms** fade. The frame moves to the new height on the same springs. A second press during a switch turns the answers around from where they are. All answers stay mounted, so local state survives a switch.
+
+**Reduced motion:** the answer frame does not animate its height. Version changes are fades only: **80ms** out, then **140ms** in. The fading answer is clipped to the new height. The action reveal is a fade already.
+
+**Accessibility:** give icon actions a `label`, `tooltip`, or `aria-label`. Feedback toggles should set `aria-pressed`. Hidden actions stay in the tab order and appear on focus. Branch buttons are named "Previous branch" and "Next branch". The page count is mono, and it announces changes politely. Inactive answers are inert and hidden from assistive technology. Attachment remove buttons are named after the file. Long file names truncate and show in full on hover. Report a finished answer in one status line, not word by word.
 
 **Changes from upstream:**
 
-- User messages align to the end at **80%** maximum width, with **16px** horizontal and **8px** vertical padding.
-- User bubbles use a **20px** radius. One-line messages appear fully rounded; wrapped text keeps comfortable corners.
-- Place file attachments above the user bubble. They use compact pill chips.
-- Assistant responses use the kit prose type, spacing, lists, links, tables, and code treatment.
-- Icons use the kit icon set. File attachments show their names without a hover requirement.
-- Branches preserve mounted state and use directional motion. Selection stays valid when answers are removed.
-- `MessageResponse` compares all props, not only text, so renderer options can change independently.
-- Renderer controls and per-word animations default to `false`. Both remain available as explicit props.
-- Upstream enables `cjk`, `code`, `math`, and `mermaid` plugins by default. This version keeps all four opt-in to avoid extra dependencies and remote assets.
-- Fenced code uses the kit `CodeBlock` through the renderer's `components` override. It highlights with local lazy grammars and theme variables.
-- `lineNumbers`, the `noLineNumbers` fence flag, and `codeBlockMaxHeight` apply to the kit code renderer.
-- Explicit code, diagram, or custom-renderer plugins use the native renderer instead. Enabled `controls` and `startLine` fence metadata also use the native renderer.
-- Consumer `components` overrides take priority.
-- Branch callbacks, context, and child normalization are memoized. Attachment exports remain available for compatibility, although current upstream removed them.
+- Built on the kit Message, Bubble, message footer, and Tooltip, as in the Message pattern. Every earlier export and prop is kept.
+- The person's bubble is a pill: **20px** radius, **8px 16px** padding, **14px** text. Attachments sit above it as chips.
+- Actions reveal on hover and focus, and stay visible on touch. Upstream always shows them.
+- `MessageAction` keeps one tooltip provider per action, so it works without a provider higher up.
+- Branch switching, the streaming height glide, and the attachments are kit additions. Upstream keeps branches and the toolbar unchanged.
+- Fenced code uses the kit `CodeBlock` with a copy button. Explicit `code`, `mermaid`, or renderer plugins, `controls`, and `startLine` fence metadata use the Streamdown renderer instead. Consumer `components` always win.
+- The `cjk`, `code`, `math`, and `mermaid` plugins are opt-in, so no extra packages or remote assets load by default.
 - `streamdown/styles.css` loads through the message stylesheet. Load `@sift-design/ui/ai.css` after the kit theme.
-- Use local, inline, or generated image URLs. The component does not fetch attachment metadata.
 
 ```tsx
 import {
   Message,
-  MessageContent,
-  MessageResponse,
+  MessageAction,
+  MessageActions,
   MessageBranch,
   MessageBranchContent,
-  MessageBranchSelector,
-  MessageBranchPrevious,
-  MessageBranchPage,
   MessageBranchNext,
+  MessageBranchPage,
+  MessageBranchPrevious,
+  MessageBranchSelector,
+  MessageContent,
+  MessageResponse,
+  MessageToolbar,
 } from "@sift-design/ui/ai/message";
+import { IconCopy, IconRefresh } from "@tabler/icons-react";
 
-<Message from="assistant">
-  <MessageBranch>
-    <MessageBranchContent>
-      <MessageContent key="vents">
-        <MessageResponse>{"### Check the roof vents\n\nAsk John Smith to inspect the vents."}</MessageResponse>
-      </MessageContent>
-      <MessageContent key="misting">
-        <MessageResponse>
-          {"### Check the misting nozzles\n\nRecord the temperature after **15 minutes**."}
-        </MessageResponse>
-      </MessageContent>
-    </MessageBranchContent>
-    <MessageBranchSelector>
-      <MessageBranchPrevious />
-      <MessageBranchPage />
-      <MessageBranchNext />
-    </MessageBranchSelector>
-  </MessageBranch>
-</Message>;
-```
-
-For optional extended Markdown, install and bundle the plugins in the consuming application. CJK means Chinese, Japanese, and Korean text processing. Keep diagram assets, math fonts, and grammars local. The `plugins` prop accepts any subset:
-
-```tsx
-import { cjk } from "@streamdown/cjk";
-import { code } from "@streamdown/code";
-import { math } from "@streamdown/math";
-import { mermaid } from "@streamdown/mermaid";
-import { MessageResponse } from "@sift-design/ui/ai/message";
-
-<MessageResponse plugins={{ cjk, code, math, mermaid }} isAnimating={streaming}>
-  {markdown}
-</MessageResponse>;
-```
-
-Upstream reference: [AI Elements Message](https://elements.ai-sdk.dev/components/message).
-
-## Shimmer
-
-**When:** indicate active thinking or preparation with a short text label. Remove the shimmer when work finishes. Do not use it on idle text.
-
-**Structure:** `Shimmer` renders its text as a paragraph by default. Wrap it in a status region when the activity needs an announcement.
-
-**Props:** `children` is a string. `as` selects an element or component; the default is `"p"`. Custom components must forward `className` and `style`. `duration=2` sets the cycle length in seconds. `spread=2` sets the highlight width in pixels per character. `className` adds styling. Duration has a **0.1s** minimum; negative spread becomes zero.
-
-**Motion:** a text-only highlight moves through the ink and muted-ink tokens. The default cycle lasts **2 seconds**, with linear timing. It repeats only while the component is mounted for active work. There is no entrance or exit motion. Text changes preserve the element instead of creating a new animated component.
-
-**Reduced motion:** the highlight stops. Text uses the static muted-ink token. Forced-color mode also uses static text.
-
-**Accessibility:** keep a meaningful text label. Put the status role on a parent when an announcement is useful. Avoid announcing each intermediate update. The highlight does not encode information that is absent from the label.
-
-**Changes from upstream:**
-
-- Uses ink tokens instead of fixed colors and background-colored highlights.
-- Current upstream caches animated element types to prevent remounts. This version achieves the same behavior with a stable element and stylesheet.
-- Reduced motion and forced colors show readable, static text.
-- Load `@sift-design/ui/ai.css` after the kit theme for the activity stylesheet.
-
-```tsx
-import { Shimmer } from "@sift-design/ui/ai/shimmer";
-
-<div role="status">
-  {thinking ? (
-    <Shimmer as="span" duration={2} spread={2}>
-      Thinking…
-    </Shimmer>
-  ) : (
-    <span>Notes checked. Ready to respond.</span>
-  )}
-</div>;
-```
-
-Upstream reference: [AI Elements Shimmer](https://elements.ai-sdk.dev/components/shimmer).
-
-## Prompt input
-
-**When:** Compose a message with optional files, model selection, and other tools. Use a compact layout beside a task.
-
-**Structure:** `PromptInput` is a form built on `InputGroup`. Place `PromptInputTextarea` inside `PromptInputBody`. Use `PromptInputHeader` for extra controls. Place `PromptInputTools` and `PromptInputSubmit` inside `PromptInputFooter`. Render `PromptInputAttachments` with a function that returns `PromptInputAttachment`.
-
-`PromptInputProvider` optionally shares text and files outside the form. `usePromptInputController` exposes `textInput` and `attachments`. `useProviderAttachments` requires that provider. `usePromptInputAttachments` works inside either the form or provider.
-
-The action menu exports its root, trigger, content, item, `PromptInputActionAddAttachments`, and `PromptInputActionAddScreenshot`.
-
-`PromptInputActionAddScreenshot` captures one frame through browser screen sharing. It stops all capture tracks after conversion to a PNG file. Its `label` changes the menu text. `onSelect` can prevent capture. Canceling screen sharing or denying permission does not add a file. Unsupported browsers do not add a file. Other capture errors propagate. This action requires a secure browser context and screen-sharing permission. Select and hover-card parts wrap the corresponding kit controls. Tab exports provide layout sections, not interactive tabs. Command exports wrap searchable command parts. `PromptInputSpeechButton` uses browser speech recognition when available.
-
-**Props:** `PromptInput` requires `onSubmit(message, event)`. `PromptInputMessage` contains `text: string` and `files: FileUIPart[]`. `accept`, `multiple`, `maxFiles`, and `maxFileSize` configure local file input. `maxFileSize` uses bytes. `onError` receives `accept`, `max_files`, or `max_file_size` errors. File constraints apply inside the form, including provider-backed forms. Direct provider attachment methods outside the form do not apply those constraints.
-
-`globalDrop` accepts files across the document. Its default is `false`. `syncHiddenInput` retains upstream behavior: it resets an empty file input but does not synchronize native form files. Blob URLs become data URLs before submission. Successful submissions clear files and provider text. An async rejection keeps files and provider text. Uncontrolled text resets before submission, as upstream.
-
-`PromptInputTextarea` accepts native textarea props. It grows with its content up to `max-h-48`. Enter submits. Shift + Enter inserts a line. Backspace removes the last file when the field is empty. Pasting files attaches them. An external `onKeyDown` runs first. Call `preventDefault()` to suppress the internal keyboard behavior.
-
-`usePromptInputReferencedSources` exposes form-local `sources`, `add`, `remove`, and `clear`. `ReferencedSourcesContext` describes that API. `LocalReferencedSourcesContext` is also exported. Sources use `SourceDocumentUIPart` with generated IDs. Add one source or an array. Successful submission clears the sources. Rejected submission retains them. Sources do not become part of `PromptInputMessage`; read them in a child when preparing a request.
-
-`PromptInputButton.tooltip` accepts text or `{ content, shortcut?, side? }`. `PromptInputButtonTooltip` exports that type. Shortcut text uses monospace type. Provide the kit `TooltipProvider` around tooltip-enabled controls.
-
-`PromptInputSubmit.status` accepts `ready`, `submitted`, `streaming`, and `error`. These states show send, pending, stop, and error icons. Supply `onStop` to stop a pending or streaming request. With `onStop`, generating states automatically use a non-submit button and call that handler instead of `onClick`. The consuming application cancels the operation. Existing `type` and `onClick` usage remains supported. Supply `disabled` during submission when duplicate requests are not allowed. `children` replaces the icon.
-
-**Motion:** Attachment insertion uses `arrivalMotion`: `spring.smooth`, visual duration **280ms**, bounce **0**. Attachment removal uses `spring.exit`, visual duration **160ms**, with a **120ms** fade. Stable file IDs prevent repeated entrances. The attachment row measures its content and springs its own height open on `spring.smooth` and closed on `spring.exit`, so the composer grows instead of jumping. Sibling positions use `reflowTransition` and `spring.smooth`. Submit icons enter on `spring.snappy`, visual duration **200ms**, bounce **0.12**. They exit on `spring.exit`, with an **80ms** fade. Focus and drop feedback use `duration.quick`, **140ms**. The pending indicator rotates only while status is `submitted`.
-
-**Reduced motion:** Attachments use a **140ms** arrival fade and a **60ms** exit fade. The attachment row height changes at once. Reflow becomes immediate. Submit icons use **80ms** fades without travel or scale. The pending indicator is static.
-
-**Accessibility:** Icon buttons have action labels. Submit labels include “Send message”, “Sending message”, “Stop generating”, and “Retry message”. Callers can override these labels. The whole composer shows a focus ring. Attachment removal stays visible and keyboard reachable. The file picker is a non-drag alternative. A file drop target announces its purpose. Give textareas descriptive labels and link errors with `aria-describedby`. Announce meaningful request states in the consuming application.
-
-**Changes from upstream:**
-
-- Uses kit surfaces, spacing, type, icons, and motion tokens.
-- Adds whole-group focus feedback and a visible file drop target.
-- Adds attachment arrival, removal, and position motion.
-- Uses compact attachment pills with visible file removal.
-- Uses pill-shaped tool toggles with a pressed outline. The specimen Search toggle also changes its icon.
-- Adds status-specific submit labels and interruptible icon swaps.
-- Retains every current upstream export and adds the older attachment and speech exports for compatibility. No upstream behavior was skipped.
-- The model selector uses a tinted pill with the same height as footer tools.
-- The specimen uses fictional models and local generated image files. It makes no network requests.
-
-```tsx
-import { useState } from "react";
-import {
-  PromptInput,
-  PromptInputAttachment,
-  PromptInputAttachments,
-  PromptInputBody,
-  PromptInputFooter,
-  PromptInputSubmit,
-  PromptInputTextarea,
-} from "@sift-design/ui/ai/prompt-input";
-
-export function TaskComposer() {
-  const [sent, setSent] = useState("");
-
+function PropagationAnswer({ streaming, onRetry }: { streaming: boolean; onRetry: () => void }) {
   return (
     <>
-      <PromptInput multiple onSubmit={(message) => setSent(message.text)}>
-        <PromptInputAttachments>{(file) => <PromptInputAttachment data={file} />}</PromptInputAttachments>
-        <PromptInputBody>
-          <PromptInputTextarea aria-label="Message to Larkspur" />
-        </PromptInputBody>
-        <PromptInputFooter>
-          <span>Fernbrook Greenhouse</span>
-          <PromptInputSubmit status="ready" />
-        </PromptInputFooter>
-      </PromptInput>
-      <p role="status">{sent ? `Message sent: ${sent}` : "No message sent."}</p>
+      <Message from="user">
+        <MessageContent>What should we check in the propagation house today?</MessageContent>
+      </Message>
+      <Message from="assistant">
+        <MessageBranch>
+          <MessageBranchContent>
+            <MessageResponse key="misting" isAnimating={streaming}>
+              {"### Start with the misting nozzles\n\nRecord the temperature after **15 minutes**."}
+            </MessageResponse>
+            <MessageResponse key="vents">{"### Check airflow first\n\nAsk John Smith to open the roof vents."}</MessageResponse>
+          </MessageBranchContent>
+          <MessageToolbar>
+            <MessageActions>
+              <MessageAction label="Copy answer">
+                <IconCopy aria-hidden />
+              </MessageAction>
+              <MessageAction label="Retry answer" onClick={onRetry}>
+                <IconRefresh aria-hidden />
+              </MessageAction>
+            </MessageActions>
+            <MessageBranchSelector>
+              <MessageBranchPrevious />
+              <MessageBranchPage />
+              <MessageBranchNext />
+            </MessageBranchSelector>
+          </MessageToolbar>
+        </MessageBranch>
+      </Message>
     </>
   );
 }
 ```
 
-Upstream reference: [AI Elements Prompt input](https://elements.ai-sdk.dev/components/prompt-input).
+Upstream reference: [shadcn/ui AI Elements Message](https://ui.shadcn.com/docs/ai-elements/radix/message).
 
-## Context
+## Shimmer
 
-**When:** Show how much of a model's context window a conversation uses. A token is a unit of text processed by the model.
+**When:** show that work is running, on a short status label such as "Reading 3 propagation notes…". Remove the shimmer when the work ends. Do not use it on idle text.
 
-**Structure:** `Context` wraps `ContextTrigger` and `ContextContent`. Content contains `ContextContentHeader`, `ContextContentBody`, and `ContextContentFooter`. Place `ContextInputUsage`, `ContextOutputUsage`, `ContextReasoningUsage`, and `ContextCacheUsage` inside the body.
+**Structure:** `Shimmer` renders its text with the shared `shimmer` utility class. It renders a paragraph by default. Put it in a status region, such as a `Marker` with `role="status"`, when the change needs an announcement.
 
-**Props:** `usedTokens` and `maxTokens` set the meter. `usage` accepts current usage details and earlier `reasoningTokens` and `cachedInputTokens` fields. `modelId` accepts any string but does not load pricing. `pricing={{ input, output, cachedInput?, reasoning? }}` supplies US dollars per million tokens. Cached input defaults to the input rate. Reasoning defaults to the output rate. Cached and reasoning counts are subsets of input and output totals. The estimated total does not count them twice. Missing token counts hide their rows. Zero counts remain visible. Without pricing, costs are hidden. Root `open`, `defaultOpen`, and `onOpenChange` control the detail card. All content parts accept custom children.
+**Props:** `children` is the label string. `as` selects the element or component; the default is `"p"`. A custom component must pass on `className` and `style`. `className` adds classes, including the utility's own modifiers, such as `shimmer-reverse` or `shimmer-color-*`. `duration` sets one sweep in seconds, with a **0.1s** minimum. `spread` sets the band width in pixels per character of the label. Leave `duration` and `spread` out to use the utility defaults: a **2s** sweep and a band of `calc(3ch + 40px)`.
 
-**Motion:** Ring changes use `spring.smooth`: a 280ms visual duration with no bounce. The ring does not replay an entrance. The detail card uses the kit overlay motion: `spring.snappy` on entry and `spring.exit` on exit. Opacity uses 140ms entry and 80ms exit fades. The default hover delays are 150ms open and 100ms close.
+**Motion:** a highlight band sweeps across the text in a linear loop. The highlight comes from the text color, so it works on muted and strong text in light and dark themes. It loops only while the component is mounted. The element stays the same while its text changes, so the sweep does not restart. There is no entrance or exit.
 
-**Reduced motion:** Ring changes are instant. The detail card uses 140ms entry and 80ms exit fades without scale or travel.
+**Reduced motion:** the sweep stops and the label shows as plain text in its own color. Forced-colors mode also shows plain text.
 
-**Accessibility:** The default trigger is a named button with expanded state. Hover, focus, and click show details. Escape closes details. Percentages and counts use tabular mono type. The trigger percentage counts in whole percents on the same `spring.smooth` as the ring; under reduced motion it updates at once. At 90% usage, a warning icon and label accompany the warning color. Meter geometry clamps between zero and the maximum. The details retain exact token counts.
+**Accessibility:** the label carries the meaning; the highlight adds none. Put the status role on a parent, and announce the step changes, not every frame. Give the base color full text contrast. In a light theme the band fades part of the label for a moment.
 
 **Changes from upstream:**
 
-- Explicit pricing replaces model lookup. Unknown model IDs never produce a misleading zero cost.
-- No `tokenlens` dependency is used by this component.
-- Current nested usage fields and earlier flat fields are supported.
-- The default trigger supports click, touch, and Escape.
-- The header uses exact counts and a status label instead of a second progress bar.
-- Provider values use upstream memoization, extended to include pricing and detail-card state.
+- A typed React wrapper over the shared `shimmer` utility. `Shimmer` and `TextShimmerProps` are kept.
+- `duration` and `spread` no longer have their own defaults. Without them, the utility defaults apply.
+- Default text is **14px** muted ink. Pass `className` to change it.
+- The component is memoized.
+
+```tsx
+import { Shimmer } from "@sift-design/ui/ai/shimmer";
+import { Marker, MarkerContent } from "@sift-design/ui/marker";
+
+function ClimateCheckStatus({ step }: { step: string | null }) {
+  return (
+    <Marker role="status" className="text-[13px]">
+      <MarkerContent>
+        {step ? (
+          <Shimmer as="span" className="text-[13px]">
+            {step}
+          </Shimmer>
+        ) : (
+          "Checked 3 notes. Bench 4 runs warm."
+        )}
+      </MarkerContent>
+    </Marker>
+  );
+}
+```
+
+Upstream reference: [shadcn/ui shimmer utility](https://ui.shadcn.com/docs/utils/shimmer).
+
+## Prompt input
+
+**When:** Take a message for an assistant, with optional files, a model choice and tools. Use the compact layout beside a task or in a small panel.
+
+**Structure:** `PromptInput` is a form around one kit `InputGroup`. Inside it, put `PromptInputAttachments` (a function that returns `PromptInputAttachment` for each file), then `PromptInputBody` with `PromptInputTextarea`, then `PromptInputFooter`. The footer holds `PromptInputTools` and `PromptInputSubmit`. `PromptInputHeader` is a `block-start` addon for other controls above the text.
+
+`PromptInputAttachment` renders the kit `Attachment` at `size="sm"`: a thumbnail or file icon, the file name and a remove button. A preview trigger covers the chip. It opens `PromptInputHoverCard` with the image, the name and the media type.
+
+The action menu exports `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent` and `PromptInputActionMenuItem`. Two ready items attach files: `PromptInputActionAddAttachments` opens the file dialog. `PromptInputActionAddScreenshot` captures one frame through browser screen sharing and attaches it as a PNG file. It stops every capture track after the capture. Cancel or denied permission adds no file.
+
+`PromptInputSelect` and its trigger, content, item and value parts wrap the kit `Select`. `PromptInputButton` is a toolbar button with an optional tooltip. `PromptInputSpeechButton` uses browser speech recognition when it is available. The command parts wrap the kit `Command`. The tab parts are layout sections, not interactive tabs.
+
+`PromptInputProvider` lifts the text and the files out of the form. `usePromptInputController` returns `textInput` and `attachments`. `useProviderAttachments` needs the provider. `usePromptInputAttachments` works inside the form or the provider. `usePromptInputReferencedSources` keeps form-local `SourceDocumentUIPart` references. `LocalReferencedSourcesContext` and `ReferencedSourcesContext` are exported for custom parts.
+
+**Props:**
+
+- `PromptInput`: `onSubmit(message, event)` is required. `PromptInputMessage` is `{ text, files }`, with `FileUIPart` files. `accept`, `multiple`, `maxFiles` and `maxFileSize` (bytes) limit files inside the form. `onError` receives `accept`, `max_files` or `max_file_size`. `globalDrop` accepts drops anywhere on the page (default `false`). `syncHiddenInput` only resets an empty file input, as upstream.
+- Submission turns blob URLs into data URLs. A sync return or a resolved promise clears the files, the references and the provider text. A thrown error or a rejected promise keeps them, so the person can try again. Uncontrolled text resets before `onSubmit`, as upstream.
+- `PromptInputTextarea`: native textarea props. Enter sends. Shift + Enter adds a line. Enter does nothing while the submit button shows `submitted` or `streaming`, so the next draft stays. Backspace in an empty field removes the last file. Pasted files attach. Your `onKeyDown` runs first; call `preventDefault()` to skip the built-in keys.
+- `PromptInputSubmit`: `status` is `ready`, `submitted`, `streaming` or `error`. The icon is an arrow, a spinner, a stop square or a retry arrow. The name is "Send message", "Sending message", "Stop generating" or "Retry message". With `onStop`, `submitted` and `streaming` make it a plain button that calls `onStop` in place of `onClick`. Your own `type`, `aria-label` and `children` override the defaults.
+- `PromptInputButton`: `tooltip` takes text or `{ content, shortcut?, side? }`. The shortcut is set in mono. Put the kit `TooltipProvider` around the page. `aria-pressed` turns the button into a toggle pill.
+- `PromptInputActionMenuTrigger`: an outline round 32px button with a plus icon. Its default name is "Add attachments".
+
+**Motion:**
+
+- The textarea and the attachment row sit in frames that spring to their content height. Growth uses `spring.smooth` (280 ms visual, no bounce). Shrinking uses `spring.exit` (160 ms). The content takes its size at once, so text never reflows during the motion. The toolbar glides with the frame. The first measurement applies without motion, so nothing moves on load.
+- A new file arrives with `arrivalMotion`: a 6 px drop and 0.98 scale on `spring.smooth`. A removed file exits on `spring.exit` with a 120 ms `leave` fade. Neighbors slide to their new place with `reflowTransition`. A file ID is stable, so re-renders never replay an entrance.
+- The submit icons share one cell. The new icon scales from 0.5 on `spring.snappy` (200 ms, bounce 0.12) with a 100 ms fade. The old icon scales down on `spring.exit` with an 80 ms `leave` fade. A reversal mid-swap turns around from the current state.
+- The spinner turns (900 ms a turn) only while the status is `submitted`.
+- The drop state fades in over `--dur-quick` (140 ms) and out over `--dur-instant` (80 ms). It stays mounted, so a drag that leaves halfway fades back from where it is.
+- The focus ring uses the kit input group transition (`--dur-quick`). The action menu, the model select and the file preview grow from their trigger with the kit overlay motion.
+
+**Reduced motion:** Files fade in over 140 ms and out over 60 ms, with no travel or scale. The frames follow the content height with no motion. Neighbors move at once. The submit icons cross-fade over 140 ms in and 80 ms out. The spinner is still. The drop state keeps its fades. Menus fade only.
+
+**Accessibility:** The whole composer shows the kit 2 px focus ring while the textarea has focus. Every icon button has a name that says the action. The submit name changes with the status. Each file is a named group with "Preview <name>" and "Remove <name>" buttons. The preview opens on hover, focus or tap. The file picker and the action menu are the keyboard path for drag and drop. A polite status announces the drop state. Give the textarea a specific `aria-label`, and link hints and errors with `aria-describedby`. Announce request states (sending, generating, stopped, complete) in your app.
+
+**Changes from upstream:**
+
+- Keeps every AI SDK Elements export and prop, with the kit extras: the provider, all hooks, the screenshot action, referenced sources, the speech button, the select, hover card, tab and command parts.
+- The composer is a 12 px surface with the `--control-line` border and the kit focus ring, not the 8 px input group.
+- Text is 14 px with a 1.5 line height. The field grows to `max-h-48` inside a spring frame, so the composer and the toolbar never jump.
+- Attachment chips use an 8 px radius and a 13 px name. A preview trigger covers each chip and opens the file preview on hover, focus or tap.
+- The error status shows a retry icon on the primary color, not a red button. Say what failed in a sentence near the composer.
+- Enter does not send while a reply is generating. The draft stays.
+- Adds a calm drop state, attachment arrival and removal motion, and a spring icon swap on the submit button.
+- The model control stays a kit `Select` (`PromptInputSelect`), not the pattern's dropdown menu with radio items. Its trigger is a 32 px outline pill, the same height as its neighbors.
+- A pressed toolbar toggle uses the accent wash.
+- Browsers without CSS `field-sizing` size the field from its content in script, with the same frame motion.
+
+```tsx
+import { useState } from "react";
+import {
+  PromptInput,
+  PromptInputActionAddAttachments,
+  PromptInputActionMenu,
+  PromptInputActionMenuContent,
+  PromptInputActionMenuTrigger,
+  PromptInputAttachment,
+  PromptInputAttachments,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSelect,
+  PromptInputSelectContent,
+  PromptInputSelectItem,
+  PromptInputSelectTrigger,
+  PromptInputSelectValue,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  PromptInputTools,
+  type PromptInputMessage,
+} from "@sift-design/ui/ai/prompt-input";
+
+const models = ["Meadowlark 3", "Quarry Swift", "Tidewater 2"];
+
+export function BenchComposer({
+  status,
+  onSend,
+  onStop,
+}: {
+  status: "ready" | "submitted" | "streaming" | "error";
+  onSend: (message: PromptInputMessage, model: string) => void;
+  onStop: () => void;
+}) {
+  const [model, setModel] = useState(models[0]);
+
+  return (
+    <PromptInput multiple maxFiles={4} onSubmit={(message) => onSend(message, model)}>
+      <PromptInputAttachments>{(file) => <PromptInputAttachment data={file} />}</PromptInputAttachments>
+      <PromptInputBody>
+        <PromptInputTextarea aria-label="Message to the Larkspur assistant" placeholder="Ask about a bench" />
+      </PromptInputBody>
+      <PromptInputFooter>
+        <PromptInputTools>
+          <PromptInputActionMenu>
+            <PromptInputActionMenuTrigger />
+            <PromptInputActionMenuContent>
+              <PromptInputActionAddAttachments />
+            </PromptInputActionMenuContent>
+          </PromptInputActionMenu>
+        </PromptInputTools>
+        <div className="flex items-center gap-1.5">
+          <PromptInputSelect value={model} onValueChange={setModel}>
+            <PromptInputSelectTrigger aria-label={`Model: ${model}`}>
+              <PromptInputSelectValue />
+            </PromptInputSelectTrigger>
+            <PromptInputSelectContent>
+              {models.map((name) => (
+                <PromptInputSelectItem key={name} value={name}>
+                  {name}
+                </PromptInputSelectItem>
+              ))}
+            </PromptInputSelectContent>
+          </PromptInputSelect>
+          <PromptInputSubmit status={status} onStop={onStop} />
+        </div>
+      </PromptInputFooter>
+    </PromptInput>
+  );
+}
+```
+
+Upstream reference: [shadcn/ui AI Elements Prompt Input](https://ui.shadcn.com/docs/ai-elements/radix/prompt-input).
+
+## Context
+
+**When:** Show how much of a model's context window a conversation uses. A token is a unit of text that the model reads or writes.
+
+**Structure:** `Context` is a kit `HoverCard`. It wraps `ContextTrigger` and `ContextContent`. The content contains `ContextContentHeader`, `ContextContentBody` and `ContextContentFooter`. Put `ContextInputUsage`, `ContextOutputUsage`, `ContextReasoningUsage` and `ContextCacheUsage` inside the body.
+
+**Props:** `usedTokens` and `maxTokens` set the meter. `usage` takes the AI SDK `LanguageModelUsage` fields and the earlier flat `reasoningTokens` and `cachedInputTokens` fields. `modelId` takes any string and does not load prices. `pricing={{ input, output, cachedInput?, reasoning? }}` sets US dollars per million tokens. Cached input uses the input rate by default, and reasoning uses the output rate. Cached and reasoning counts are part of the input and output totals, so the estimated total does not count them twice. A row with no count is hidden. A row with a zero count stays. Without `pricing`, costs are hidden. `open`, `defaultOpen` and `onOpenChange` on the root control the card. Pass `children` to `ContextTrigger` to use your own trigger. All content parts accept custom children.
+
+**Motion:** The default trigger is a kit outline button with a ring and the percentage. When usage changes, the ring, the trigger percentage, the card percentage and the kit `Progress` bar move together. They use `spring.smooth` (280ms visual duration, no bounce) when usage grows and `spring.exit` (160ms) when it drops. While the percentage counts, it keeps the number of decimals of its final value, so its width holds still. It comes to rest on the exact value. The card uses the kit hover card motion: it grows from the trigger on `spring.snappy` with a 140ms fade and leaves on `spring.exit` with an 80ms fade. It opens after 150ms of hover and closes 100ms after the pointer leaves.
+
+**Reduced motion:** The ring, the numbers and the bar change at once. The card fades without scale or travel.
+
+**Accessibility:** The trigger is a real button with expanded state. Its name starts with its visible text, for example "48% context used". A custom `aria-label` that leaves the percentage out gets it in front. Hover and focus preview the card. A click or tap keeps it open until a second press, Escape or a press outside. Escape returns focus to the trigger. The bar is named "Context used". All counts, percentages and costs use mono tabular figures. Costs show four decimals, so the column lines up. At 90% the trigger, the bar and the status change to the warning color, and the status reads "Near the limit" with a warning icon. Below 90% it reads "Space available". The meter stays between zero and the maximum.
+
+**Changes from upstream:**
+
+- The trigger adds a usage ring next to the percentage.
+- The header shows exact counts, the bar and a status with an icon.
+- Optional usage rows and costs from `pricing`. No model price lookup and no `tokenlens` dependency.
+- A click or tap keeps the card open, so it works on touch screens.
+- The numbers and the bar move on a spring when usage changes.
 
 ```tsx
 import {
@@ -430,14 +488,13 @@ import {
 } from "@sift-design/ui/ai/context";
 
 <Context
-  usedTokens={15360}
+  usedTokens={61440}
   maxTokens={128000}
-  modelId="meadowlark-3"
-  usage={{ inputTokens: 12288, outputTokens: 3072 }}
-  pricing={{ input: 2, output: 8 }}
+  usage={{ inputTokens: 50381, outputTokens: 11059 }}
+  pricing={{ input: 1.625, output: 8 }}
 >
   <ContextTrigger />
-  <ContextContent>
+  <ContextContent align="end">
     <ContextContentHeader />
     <ContextContentBody>
       <ContextInputUsage />
@@ -448,72 +505,64 @@ import {
 </Context>;
 ```
 
-Upstream reference: [AI Elements Context](https://elements.ai-sdk.dev/components/context).
+Upstream reference: [shadcn/ui AI Elements Context](https://ui.shadcn.com/docs/ai-elements/radix/context).
 
 ## Model selector
 
-**When:** Let people search and select a model without leaving a conversation.
+**When:** Let people choose the model and how hard it thinks, from the composer. Use one menu for the model and a second menu for the effort. Use the search dialog when there are many models.
 
-**Structure:** `ModelSelector` wraps `ModelSelectorTrigger` and `ModelSelectorContent`. Content contains `ModelSelectorInput`, `ModelSelectorList`, and `ModelSelectorEmpty`. Group `ModelSelectorItem` elements with `ModelSelectorGroup`. Use `ModelSelectorName`, `ModelSelectorLogo`, and `ModelSelectorShortcut` within items. `ModelSelectorSeparator` divides groups. `ModelSelectorLogoGroup` combines local marks. `ModelSelectorDialog` provides the alternative command-dialog root.
+**Structure:** `ModelSelector` wraps `ModelSelectorTrigger` and `ModelSelectorContent`. By default it is a kit `DropdownMenu`. The content contains `ModelSelectorList`, a radio group. Put `ModelSelectorItem` radio items in `ModelSelectorGroup`, which shows its `heading` as a menu label. Use `ModelSelectorLogo`, `ModelSelectorName` and `ModelSelectorShortcut` inside items. `ModelSelectorSeparator` divides groups. `ModelSelectorLogoGroup` stacks marks. A selector that contains `ModelSelectorInput` or `ModelSelectorEmpty` becomes the searchable kit `Dialog` with a `Command` list, as before. `ModelSelectorDialog` is the command dialog root.
 
-**Props:** Root `open` and `onOpenChange` control the dialog. Content `title` defaults to “Choose a model”. Items use `value`, `keywords`, `disabled`, and `onSelect`. Logo `provider` accepts any string. Its first letter creates a local monogram. Logo props now describe a span, not an image. `ModelSelectorShortcut` displays a shortcut; the caller registers its keyboard handler.
+**Props:** `ModelSelectorList` takes `value` and `onValueChange` for the selected model. `ModelSelectorItem` takes `value`, `keywords`, `disabled` and `onSelect(value)`. `ModelSelector.searchable` forces the dialog (`true`) or the menu (`false`). Root `open`, `defaultOpen` and `onOpenChange` work in both. In the menu, `ModelSelectorContent` takes the dropdown content props, such as `align`, and `title` names the menu. In the dialog, `title` defaults to "Choose a model", and `showCloseButton` and `onOpenAutoFocus` pass to the dialog content. `ModelSelectorLogo.provider` takes any string; its first letter makes a local monogram. `ModelSelectorShortcut` shows a shortcut; the caller registers the key handler.
 
-**Motion:** The dialog inherits `spring.smooth`: 280ms visual duration with no bounce. Exit uses `spring.exit`: 160ms visual duration with no bounce. The overlay fades in over 140ms and out over 80ms. Item background feedback uses `duration.instant` at 80ms. Search results update without entrance animations.
+**Motion:** Each menu uses the kit dropdown motion. It grows from its trigger on `spring.snappy` (200ms visual duration) from 0.94 scale, with a 140ms fade. It leaves on `spring.exit` (160ms) with an 80ms fade. A choice updates the trigger at once while the menu leaves. A second press during the entrance turns it around. The search dialog uses the kit dialog motion: `spring.smooth` (280ms) from an 8px rise, with an 80ms exit fade. Result highlights change in 80ms.
 
-**Reduced motion:** The dialog uses brief fades without travel or scale. Selection feedback updates instantly.
+**Reduced motion:** Menus and the dialog fade without scale or travel. Result highlights change at once.
 
-**Accessibility:** The dialog supplies a title and description. Give the input a meaningful accessible name. Arrow keys navigate results. Enter selects a result. Escape closes the dialog and restores trigger focus. Keep the selected model on the trigger. Pair provider marks with provider names. Marks are decorative.
+**Accessibility:** Triggers are real buttons with expanded state. Each menu is a radio group, so the current choice is announced as checked. Arrow keys move through items. Enter or a click picks one and closes the menu, and focus returns to the trigger. Group headings label their groups. A string `title` names the menu. The search dialog has a title and a description, and its input needs an accessible name. In the dialog, the selected model shows a check and `aria-current`. Separators in the dialog are decoration only, so the list holds only groups and options. Monograms are decorative; keep the provider or model name next to them.
 
 **Changes from upstream:**
 
-- Local generated monograms replace remotely loaded provider images.
-- `ModelSelectorLogo` retains its export and `provider` prop. Image-only props are no longer supported.
-- The content supplies a default accessible description instead of suppressing `aria-describedby`. Callers can still override `aria-describedby`.
-- The content keeps the kit's semantic border instead of the upstream outline-only treatment.
+- Keeps the earlier search dialog. A selector with `ModelSelectorInput` or `ModelSelectorEmpty` renders it, so earlier code keeps working.
+- Local generated monograms replace remote provider logos.
+- `ModelSelectorItem.onSelect` still receives the item value.
+- Group headings render as menu labels, and separators sit between groups.
 - Examples use fictional models and providers.
 
 ```tsx
 import { useState } from "react";
-import { Button } from "@sift-design/ui/button";
 import {
   ModelSelector,
   ModelSelectorTrigger,
   ModelSelectorContent,
-  ModelSelectorInput,
   ModelSelectorList,
-  ModelSelectorEmpty,
   ModelSelectorGroup,
   ModelSelectorItem,
   ModelSelectorLogo,
   ModelSelectorName,
 } from "@sift-design/ui/ai/model-selector";
+import { Button } from "@sift-design/ui/button";
 
-function ModelChoice() {
-  const [open, setOpen] = useState(false);
-  const [model, setModel] = useState("Meadowlark 3");
+function ModelMenu() {
+  const [model, setModel] = useState("meadowlark-3");
   return (
-    <ModelSelector open={open} onOpenChange={setOpen}>
+    <ModelSelector>
       <ModelSelectorTrigger asChild>
-        <Button variant="outline">{model}</Button>
+        <Button variant="ghost" size="sm">
+          Meadowlark 3
+        </Button>
       </ModelSelectorTrigger>
-      <ModelSelectorContent>
-        <ModelSelectorInput aria-label="Search models" placeholder="Search models…" />
-        <ModelSelectorList>
-          <ModelSelectorEmpty>No models match. Try another name.</ModelSelectorEmpty>
+      <ModelSelectorContent align="start">
+        <ModelSelectorList value={model} onValueChange={setModel}>
           <ModelSelectorGroup heading="Meadowlark">
-            {["Meadowlark 3", "Meadowlark 3 Mini"].map((name) => (
-              <ModelSelectorItem
-                key={name}
-                value={name}
-                onSelect={() => {
-                  setModel(name);
-                  setOpen(false);
-                }}
-              >
-                <ModelSelectorLogo provider="Meadowlark" />
-                <ModelSelectorName>{name}</ModelSelectorName>
-              </ModelSelectorItem>
-            ))}
+            <ModelSelectorItem value="meadowlark-3">
+              <ModelSelectorLogo provider="Meadowlark" />
+              <ModelSelectorName>Meadowlark 3</ModelSelectorName>
+            </ModelSelectorItem>
+            <ModelSelectorItem value="meadowlark-3-mini">
+              <ModelSelectorLogo provider="Meadowlark" />
+              <ModelSelectorName>Meadowlark 3 Mini</ModelSelectorName>
+            </ModelSelectorItem>
           </ModelSelectorGroup>
         </ModelSelectorList>
       </ModelSelectorContent>
@@ -522,7 +571,9 @@ function ModelChoice() {
 }
 ```
 
-Upstream reference: [AI Elements Model selector](https://elements.ai-sdk.dev/components/model-selector).
+Add a second `ModelSelector` with "Low", "Medium" and "High" effort items, next to the model menu.
+
+Upstream reference: [shadcn/ui AI Elements Model Selector](https://ui.shadcn.com/docs/ai-elements/radix/model-selector).
 
 ## Open in chat
 
@@ -576,28 +627,28 @@ import {
 </OpenIn>;
 ```
 
-Upstream reference: [AI Elements Open in chat](https://elements.ai-sdk.dev/components/open-in-chat).
+Upstream reference: [AI SDK Elements Open in chat](https://elements.ai-sdk.dev/components/open-in-chat). shadcn/ui did not rebuild this element.
 
 ## Attachments
 
-**When:** Show files and source documents with image previews, compact references or detailed rows.
+**When:** Show files and source documents attached to a message or a prompt: as previews, as compact references in a line, or as detailed rows.
 
-**Structure:** `Attachments` supplies the variant and presence boundary. Each keyed `Attachment` contains `AttachmentPreview`, `AttachmentInfo` and optional `AttachmentRemove`. Wrap a preview trigger with `AttachmentHoverCard` to show supporting details. `AttachmentEmpty` supplies an empty state.
+**Structure:** `Attachments` sets the variant and holds the items. Each keyed `Attachment` is a kit `Attachment` (`@sift-design/ui/attachment`). Inside it, `AttachmentPreview` renders the kit `AttachmentMedia`, `AttachmentInfo` the kit title and description, and `AttachmentRemove` a kit `AttachmentAction`. To preview a file, wrap a kit `AttachmentTrigger` in `AttachmentHoverCard` and `AttachmentHoverCardTrigger`, and put the details in `AttachmentHoverCardContent`. `AttachmentEmpty` shows when there are no files.
 
-**Props:** `Attachments.variant`: `grid` (default), `inline` or `list`. `Attachment.data`: a file or source-document part with a stable `id`. `Attachment.onRemove`: remove callback. `AttachmentInfo.showMediaType`: show the media type. `AttachmentPreview.fallbackIcon`: custom fallback. `AttachmentRemove.label`: accessible action name. Hover-card parts retain the base component props. `getMediaCategory` and `getAttachmentLabel` support custom layouts.
+**Props:** `Attachments.variant` is `grid` (the default, vertical cards), `inline` (28px pills) or `list` (full-width rows). `Attachment.data` takes an AI SDK file part or source-document part with a stable `id`. `Attachment.onRemove` shows the remove button. `AttachmentInfo.showMediaType` adds the media type in mono. `AttachmentPreview.fallbackIcon` replaces the default icon. `AttachmentRemove.label` sets the button name; it defaults to "Remove". `AttachmentHoverCard` opens and closes with no delay by default. `getMediaCategory` and `getAttachmentLabel` help with custom layouts. `useAttachmentsContext` and `useAttachmentContext` read the current variant and file.
 
-**Motion:** New keyed items use `arrivalMotion`: `spring.smooth`, 280ms visual duration, no bounce, with a 6px rise and 0.98 scale. Removal uses `spring.exit`, 160ms visual duration, with an 80ms fade. Siblings use position layout and `reflowTransition`, which selects `spring.smooth`. Existing items do not replay arrival. Surface feedback uses `--dur-quick`, 140ms. The base hover card supplies popup motion.
+**Motion:** A new item arrives with `arrivalMotion`: `spring.smooth` (280ms visual duration, no bounce), from a 6px rise and 0.98 scale. A removed item leaves faster: `spring.exit` (160ms) with a 120ms fade. The items after it close the gap with `reflowTransition` (`spring.smooth`). The container's height follows its content on the same spring, so the content below moves with the items and nothing is clipped. Items that are already present do not replay their arrival. The empty state waits for the last items to fade, then fades in over 140ms.
 
-**Reduced motion:** Arrivals fade for 140ms. Removal fades for 80ms. Scale and layout travel are removed.
+**Reduced motion:** Items fade in over 140ms and out over 60ms. Reflow and height changes are immediate.
 
-**Accessibility:** Use stable keys. Give each remove button a file-specific label. Put hover-card triggers on real buttons or links. Keep essential file details outside the hover card. Images use the filename as alternate text. Remove controls remain visible on touch screens and keyboard focus.
+**Accessibility:** Each attachment is a group named by its file name. Give each remove button a file-specific `label`, such as "Remove Market list.txt". Remove buttons are always visible and at least 24px square. Put hover card triggers on real buttons, such as the kit `AttachmentTrigger` with a name like "Preview Herb bench.svg". Keep essential details outside the hover card. Images use the file name as alternative text. Use stable keys so that only new files arrive.
 
 **Changes from upstream:**
 
-- Uses the kit icon set, semantic surfaces and attachment-family radii. Inline references are pills with round remove buttons; grid remove buttons are round 28px targets.
-- Adds arrival, exit and position-reflow motion inside the container.
-- Grid items can show file information below the preview.
-- Remove controls remain visible instead of requiring hover.
+- Adds a data API for AI SDK file and source-document parts, with grid, inline and list variants on the kit Attachment.
+- Adds arrival, exit, reflow and container height motion.
+- Inline references are pills with a round media mark and a round remove button.
+- Adds `AttachmentEmpty` and the hover card parts for file details.
 
 ```tsx
 import {
@@ -610,7 +661,7 @@ import {
 
 <Attachments variant="list">
   {files.map((file) => (
-    <Attachment key={file.id} data={file} onRemove={() => removeFile(file.id)}>
+    <Attachment key={file.id} data={file} onRemove={() => remove(file.id)}>
       <AttachmentPreview />
       <AttachmentInfo showMediaType />
       <AttachmentRemove label={`Remove ${file.filename}`} />
@@ -619,7 +670,7 @@ import {
 </Attachments>;
 ```
 
-Upstream reference: [AI Elements Attachments](https://elements.ai-sdk.dev/components/attachments).
+Upstream reference: [shadcn/ui Attachment](https://ui.shadcn.com/docs/components/radix/attachment).
 
 ## Artifact
 
@@ -666,7 +717,7 @@ import { IconCopy } from "@tabler/icons-react";
 </Artifact>;
 ```
 
-Upstream reference: [AI Elements Artifact](https://elements.ai-sdk.dev/components/artifact).
+Upstream reference: [AI SDK Elements Artifact](https://elements.ai-sdk.dev/components/artifact). shadcn/ui did not rebuild this element.
 
 ## Web preview
 
@@ -711,226 +762,210 @@ import {
 
 Use `srcDoc` for self-contained previews. Restrict the sandbox to required capabilities. Validate `postMessage` sources and payloads before adding console entries. History, message collection and reload actions remain application-owned.
 
-Upstream reference: [AI Elements Web preview](https://elements.ai-sdk.dev/components/web-preview).
+Upstream reference: [AI SDK Elements Web preview](https://elements.ai-sdk.dev/components/web-preview). shadcn/ui did not rebuild this element.
 
 ## Reasoning
 
-**When:** show supporting notes while an answer develops. Keep the final answer outside this disclosure.
+**When:** Show the agent's thinking for one reply on one Trace line. It opens while the thinking streams and closes after. Keep the answer outside it. Use Chain of thought for separate steps.
 
-**Structure:** `Reasoning` → `ReasoningTrigger` + `ReasoningContent`. Content accepts a Markdown string and renders it with Streamdown. `useReasoning()` exposes `isStreaming`, `isOpen`, `setIsOpen`, and `duration` to custom parts.
+**Structure:** `Reasoning` is a Trace with one TraceCollapsible. `ReasoningTrigger` is the line: a brain icon, then "Thinking" or "Thought for 4s". `ReasoningContent` renders a Markdown string with Streamdown behind the Trace rule. `useReasoning()` gives custom parts `isStreaming`, `isOpen`, `setIsOpen` and `duration`.
 
-**Props:** `isStreaming` starts duration measurement and opens the disclosure unless `defaultOpen={false}` prevents automatic opening. `open` and `onOpenChange` support controlled state. Omitted `defaultOpen` uses the initial `isStreaming` value. Nonstreaming content stays closed by default. An explicitly open, nonstreaming block stays open until someone closes it. Automatic closing occurs only after streaming has occurred. `duration` supplies an external duration in seconds. `ReasoningContent` accepts optional Streamdown `plugins`; none are enabled by default. `getThinkingMessage(isStreaming, duration)` replaces the default trigger label. Trigger children replace the complete default trigger content.
+**Props:**
 
-**Motion:** the kit Collapsible measures content height. It opens with `spring.smooth` (0.28s visual duration, no bounce). It closes with `spring.exit` (0.16s visual duration, no bounce). Content fades in over `duration.quick` (140ms) and out over `duration.instant` (80ms). The trigger cross-fades between thinking and completed labels over 140ms in and 80ms out. The chevron uses `--spring-smooth` and `--spring-smooth-duration`. Completion starts a 1000ms delay before automatic closing. A new streaming cycle resets that delay. It opens the disclosure again unless `defaultOpen={false}` prevents automatic opening.
+- `Reasoning`: `isStreaming`, `open`, `defaultOpen`, `onOpenChange` and `duration` (seconds).
+- While `isStreaming` is true, the thinking opens. `defaultOpen={false}` stops this.
+- When `isStreaming` turns false, the line measures the time and closes 1 s later.
+- If the person opens or closes it during a cycle, it stays as they left it. The next cycle starts again from automatic.
+- `duration` replaces the measured time, for replies loaded from history.
+- `ReasoningTrigger`: `getThinkingMessage(isStreaming, duration)` replaces the words. Children replace the whole line. With `asChild`, the child is the trigger.
+- `ReasoningContent`: a Markdown string. `plugins` passes Streamdown plugins. None are on by default.
 
-**Reduced motion:** height and chevron changes are immediate. Short fades remain. Shimmer supplies its own reduced-motion behavior.
+**Motion:** While the thinking streams, the title shimmers. The shimmer stops when the stream ends. The words cross-fade: the new words fade in over 140 ms, and the old words fade out over 80 ms. The body opens on `spring.smooth` and grows with each new line. One second after the stream ends, the body closes on `spring.exit`. The chevron turns on the snappy spring. Before the first text arrives, the line has no chevron and the open body takes no space. When the text arrives, the chevron fades in over 140 ms.
 
-**Accessibility:** the trigger is a keyboard-operated button with expanded state and a linked content region. The changing label uses a polite live region. Collapsed content becomes inert and hidden from assistive technology immediately. Decorative icons are hidden. Durations use monospace type.
+**Reduced motion:** The height and the chevron change at once. The words cross-fade, and the chevron fades in. Shimmer follows its own reduced-motion rule.
+
+**Accessibility:** The line is a button with `aria-expanded`. It is disabled until the first text arrives. The words are a polite live region, so "Thinking" and "Thought for 4 seconds" are read once each. The time shows as mono "4s", and screen readers get "4 seconds". A closed body is inert. Icons are hidden from screen readers.
 
 **Changes from upstream:**
 
-- Uses kit colors, icons, focus styles, and measured disclosure motion.
-- Opens on each streaming cycle and supports automatic closing on repeated cycles.
-- Cross-fades the trigger label and uses singular wording for one second.
-- Passes streaming state to Streamdown through `isAnimating`.
-- Makes upstream's CJK, code, math, and Mermaid plugins opt-in through `ReasoningContent.plugins` instead of importing them by default.
-- CJK means Chinese, Japanese, and Korean text support. Mermaid renders text-based diagrams.
-- No plugin dependencies, extra highlighters, remote assets, or font requests are added automatically. Consumers supply locally configured plugins.
+- The shadcn pattern is a Trace line with a TraceCollapsible. This version keeps the AI SDK Elements exports and props on that pattern.
+- The automatic open, close and time measure are built in. In the pattern, the app does this work.
+- The person's choice wins until the next stream. Each new stream opens the line again.
+- The words cross-fade. Under 1 s reads "<1s". Mono figures show the time.
+- The line has no chevron and cannot open until there is text.
+- Streamdown gets `isAnimating` while the text streams. Code, math, diagram and CJK plugins are opt-in through `plugins`.
+- `asChild` on `Reasoning` and `ReasoningContent` is ignored, because the Trace parts own their elements.
+- Data slots: `reasoning` on the root. The line and the body use the Trace slots. `reasoning-trigger` stays only on an `asChild` trigger.
 
 ```tsx
-import { Reasoning, ReasoningTrigger, ReasoningContent } from "@sift-design/ui/ai/reasoning";
+import { Reasoning, ReasoningContent, ReasoningTrigger } from "@sift-design/ui/ai/reasoning";
 
-<Reasoning isStreaming={isStreaming}>
+<Reasoning isStreaming={part.state === "streaming"}>
   <ReasoningTrigger />
-  <ReasoningContent>{supportingNotes}</ReasoningContent>
+  <ReasoningContent>{part.text}</ReasoningContent>
 </Reasoning>;
 ```
 
-Upstream reference: [AI Elements Reasoning](https://elements.ai-sdk.dev/components/reasoning).
+Upstream reference: [shadcn/ui AI Elements Reasoning](https://ui.shadcn.com/docs/ai-elements/radix/reasoning).
 
 ## Chain of thought
 
-**When:** show a readable sequence of work, source results, and supporting images. Use Reasoning for one continuous block of supporting notes.
+**When:** Show the steps an agent takes under one summary line, such as "Checked zone 4 in 3 steps". Use Reasoning for one block of thinking text, and Task for work grouped into tasks.
 
-**Structure:** `ChainOfThought` → `ChainOfThoughtHeader` + `ChainOfThoughtContent` → `ChainOfThoughtStep`. Steps can contain `ChainOfThoughtSearchResults` with `ChainOfThoughtSearchResult` badges, or `ChainOfThoughtImage` with an optional caption. Keep stable keys on steps that arrive during work. The root fills the available width without an intrinsic maximum width.
+**Structure:** `ChainOfThought` is a Trace with one TraceCollapsible. `ChainOfThoughtHeader` is the summary line. `ChainOfThoughtContent` holds the steps behind the Trace rule. Each `ChainOfThoughtStep` is a Trace line with a status icon, a label and an optional mono description. Step children sit under the line: `ChainOfThoughtSearchResults` with `ChainOfThoughtSearchResult` pills, or `ChainOfThoughtImage` with an optional caption.
 
-**Props:** root `open`, `defaultOpen` (default `false`), and `onOpenChange` control disclosure state. Step `label` is required. Step `description`, `icon`, and `status` are optional. Status accepts `complete` (default), `active`, or `pending`. `icon` accepts an icon component. Image `caption` adds text below its children. Search-result badges retain the kit Badge props, including `asChild` for links.
+**Props:**
 
-**Motion:** the shared disclosure opens with `spring.smooth` (0.28s visual duration) and closes with `spring.exit` (0.16s visual duration). Both springs have no bounce. Disclosure opacity uses `duration.quick` (140ms) in and `duration.instant` (80ms) out. New active steps use `arrivalMotion`: opacity 0, y −6px, scale 0.98 → visible with `spring.smooth`. Layout changes use `reflowTransition`. Existing steps do not repeat their entrance when status changes. The active indicator changes opacity over a 1.8s cycle only while its step is active. The chevron uses `--spring-smooth` and `--spring-smooth-duration`.
+- `ChainOfThought`: `open`, `defaultOpen`, `onOpenChange`, and the kit addition `isStreaming`.
+- While `isStreaming` is true, the steps open and the summary line can shimmer. One second after it turns false, the steps close. If the person opens or closes them during a stream, they stay as the person left them.
+- Leave out `isStreaming` to control the open state yourself.
+- `ChainOfThoughtHeader`: the words of the summary line. Use "Checking" while it runs and "Checked" after. With `asChild`, the child is the trigger.
+- `ChainOfThoughtStep`: `label`, `description`, `icon` and `status`.
 
-**Reduced motion:** disclosure height and chevron state change immediately. New steps fade in over 140ms without travel or scale. Layout springs stop. The active indicator remains static.
+| `status` | Icon | Screen reader word | Line |
+| --- | --- | --- | --- |
+| `complete` | Checked circle | done | plain |
+| `active` | Dotted circle | in progress | shimmers while the chain streams |
+| `pending` | Circle | not started | dimmed icon |
+| `error` (kit addition) | Crossed circle | failed | danger color |
 
-**Accessibility:** one shared Collapsible connects the header button and content region. Collapsed content becomes inert and hidden from assistive technology immediately. Each step includes a visible status label. The connector line and icons are decorative. Supply descriptive alternative text for images. Use an actual link inside `asChild` for navigable source badges.
+- Give each step a stable key, so new steps arrive and earlier steps stay still.
+
+**Motion:** A step added after the first render arrives below the last one with `arrivalMotion`: it fades in, drops 6 px and scales from 0.98 on `spring.smooth`. Earlier steps never replay it. When a step changes status, the new icon pops in on `spring.snappy` and the old one leaves on `spring.exit`. Step children that appear later fade in over 140 ms, and the steps below slide down on `spring.smooth`. Only one line shimmers at a time. With the steps open, the running step shimmers. With the steps closed, the summary line shimmers for it. All shimmer stops when `isStreaming` turns false. The body opens on `spring.smooth` and closes on `spring.exit`.
+
+**Reduced motion:** Steps fade in over 140 ms with no travel or scale. Icons cross-fade. Heights change at once.
+
+**Accessibility:** The summary line is a button with `aria-expanded`. Its words are a polite live region. Each step says its status in words, such as "Read the misting log, done", so status is not only an icon or a color. A closed body is inert.
 
 **Changes from upstream:**
 
-- Uses one shared disclosure instead of separate header and content roots.
-- Uses kit colors, icons, badges, focus styles, and measured disclosure motion.
-- Adds readable status labels and a full-height connector between steps.
-- Limits arrival motion to new active steps and respects reduced motion.
-- Accepts generic icon components without requiring a separate icon library.
+- The shadcn pattern is a TraceCollapsible with Trace lines. This version keeps the AI SDK Elements exports and props on that pattern.
+- Added `isStreaming`, with the same automatic open and close as Reasoning.
+- Added the `error` step status.
+- Status icons and words come from the status. A custom `icon` stays when the status changes.
+- One focus of shimmer: the running step, or the summary line when the steps are closed.
+- New steps arrive with `arrivalMotion`. Later step children fade in.
+- Search results are secondary pills with normal weight.
+- `asChild` on the root and the content is ignored, because the Trace parts own their elements.
+- Data slots: `chain-of-thought` on the root and `chain-of-thought-step` on each step. The header and the content use the Trace slots. `chain-of-thought-header` stays only on an `asChild` trigger.
 
 ```tsx
 import {
   ChainOfThought,
-  ChainOfThoughtHeader,
   ChainOfThoughtContent,
-  ChainOfThoughtStep,
-  ChainOfThoughtSearchResults,
+  ChainOfThoughtHeader,
   ChainOfThoughtSearchResult,
+  ChainOfThoughtSearchResults,
+  ChainOfThoughtStep,
 } from "@sift-design/ui/ai/chain-of-thought";
 
-<ChainOfThought defaultOpen>
-  <ChainOfThoughtHeader>Prepare the crate plan</ChainOfThoughtHeader>
+<ChainOfThought isStreaming={isStreaming}>
+  <ChainOfThoughtHeader>{isStreaming ? "Checking zone 4" : "Checked zone 4 in 2 steps"}</ChainOfThoughtHeader>
   <ChainOfThoughtContent>
-    <ChainOfThoughtStep label="Check available stock" status="active">
+    <ChainOfThoughtStep key="log" label="Read the misting log" description="48 rows" status="complete" />
+    <ChainOfThoughtStep key="faults" label="Searching the controller faults" status="active">
       <ChainOfThoughtSearchResults>
-        <ChainOfThoughtSearchResult>Bench inventory</ChainOfThoughtSearchResult>
+        <ChainOfThoughtSearchResult>controller-faults.log</ChainOfThoughtSearchResult>
       </ChainOfThoughtSearchResults>
     </ChainOfThoughtStep>
-    <ChainOfThoughtStep label="Prepare the checklist" status="pending" />
   </ChainOfThoughtContent>
 </ChainOfThought>;
 ```
 
-Upstream reference: [AI Elements Chain of thought](https://elements.ai-sdk.dev/components/chain-of-thought).
+Upstream reference: [shadcn/ui AI Elements Chain of Thought](https://ui.shadcn.com/docs/ai-elements/radix/chain-of-thought).
 
 ## Tool
 
-**When:** Show a tool call with its parameters, approval state, and result. Keep details collapsed when the status is sufficient.
+**When:** Show one tool call in a reply: what ran, its status, its input and its result. Use `variant="compact"` in transcripts with many calls. Ask for approval with an `Item` under the line, not inside it.
 
-**Structure:** `Tool` → `ToolHeader` + `ToolContent` → `ToolInput` and `ToolOutput`. The compact variant can add `ToolTail` after the header. The header uses the kit disclosure trigger. Parameters and structured results use `CodeBlock`. `getStatusBadge(state)` is also exported for standalone status displays.
+**Structure:** `Tool` is a Trace with one collapsible line. `ToolHeader` is the line. `ToolContent` holds `ToolInput` and `ToolOutput`, each in a small kit Code Block with a copy button. `ToolTail` shows the last lines of a running command under a closed line. `ToolStatusMark` is a status icon for rows that are not Trace lines. `ToolIconSwap` and `ToolReflow` are the motion parts of the header, for custom lines.
 
-**Props:** `Tool` accepts the kit `Collapsible` props, including `open`, `defaultOpen`, and `onOpenChange`. `variant` is `"card"` (the default) or `"compact"`. `ToolHeader` takes an optional `icon` in both variants. `ToolHeader` requires `type` and `state`; `title` overrides the derived tool name. For `type="dynamic-tool"`, pass the required `toolName`. Static tool types derive the name from `type`. `ToolPart` exports the union of static and dynamic tool parts. Supported states are `input-streaming`, `input-available`, `approval-requested`, `approval-responded`, `output-available`, `output-error`, and `output-denied`. `ToolInput` takes `input`. `ToolOutput` takes `output` and `errorText`. All content parts accept their original element props.
+**Props:**
 
-**Compact variant:** Use `variant="compact"` when a transcript has many tool calls. Each call is one borderless 30px row. The row shows the icon, a muted `verb`, the `target` in mono, the status, and a chevron. Without `verb` and `target`, the row shows the tool name in mono. `durationMs` shows only after the call ends, and only when it took 1 second or more. The status is an icon with a screen-reader label: a spinner while preparing or running, a check when completed, and an x on error. A lock means approval is needed or the call was denied. `ToolStatusMark` exports this status for other rows. The details indent 22px, so they line up with the tool name. Stack compact rows with no gap. `ToolTail` shows the last `lines` lines (default 3) of `output` under a running row. Render it only while the call runs and its details are closed. `formatToolDuration(ms)` formats a time as `0.4s`, `12s`, or `1m 5s`.
+- `Tool`: kit Collapsible props (`open`, `defaultOpen`, `onOpenChange`) and `variant` (`"card"` or `"compact"`). Compact has tighter gaps and shorter code blocks.
+- `ToolHeader`: `type` and `state` from the part, and `toolName` for dynamic tools. `icon` names the action and shows once the call is done. `durationMs` shows after the call ends, from 1 s. `approval` takes the part's approval, so a denied answer reads "Denied".
+- A tool name or `target` reads as a sentence that carries the status:
 
-**Motion:** Disclosure height uses `spring.smooth` (0.28s visual duration) to open and `spring.exit` (0.16s) to close. This measured-height animation is the kit disclosure exception to transform-only motion. Disclosure opacity enters in `duration.quick` (140ms) and exits in `duration.instant` (80ms). Status labels cross-fade in 140ms and exit in 80ms. The chevron uses `--spring-smooth-duration` and `--spring-smooth`. Only the running state has a 1.8s opacity activity signal. In the compact variant, the chevron turns 90°. A new status icon pops in from a scale of 0.6, on `spring.snappy`, or on `spring.lively` when the call ends. The old icon leaves on `spring.exit`. Preparing and running share one spinner, so it does not restart. The spinner turns once every 700ms, and only while the call runs. `ToolTail` opens on `spring.smooth` and collapses on `spring.exit` when the call ends. Its height stays at the full line count, so new lines move up and the transcript does not move. The oldest line fades out under a mask.
+| Part state | Line | Icon |
+| --- | --- | --- |
+| `input-streaming` | Preparing …, shimmer | Spinner |
+| `input-available` | Running …, shimmer | Spinner |
+| `approval-requested` | Needs approval to run … | Lock, warning color |
+| `approval-responded` | Running … if approved, Denied … if not | Spinner or ban |
+| `output-available` | Ran … | Your `icon` |
+| `output-error` | Failed to run …, danger color | Alert |
+| `output-denied` | Denied … | Ban |
 
-**Reduced motion:** Disclosure height and chevron state change immediately. Short fades remain. The running indicator becomes static. In the compact variant, the spinner stops, status icons cross-fade without scale, and the tail fades.
+- A `title`, or a `verb` with a `target`, keeps your words. Pass words for the state: "Reading" while it runs, "Read" after. Other states add a word: "Failed", "Denied" or "Needs approval".
+- When the chat stops while a call still runs, pass `state="output-error"`.
+- `ToolInput`: `input`, shown as JSON. `ToolOutput`: `output` and `errorText`. An element renders as it is, a string with ANSI codes as terminal colors, and other values as JSON. With neither, it renders nothing.
+- `getStatusBadge(state)` and `formatToolDuration(ms)` stay for other parts, such as Sandbox.
 
-**Accessibility:** The trigger is a keyboard-operable button with expanded state and panel relationships. Closing details become inert immediately. Status changes use a polite live region. Errors use `role="alert"`. Keep approval buttons outside the trigger.
+**Motion:** Details open and close on the kit Collapsible spring. The icon swaps in place: the new one scales in on `spring.snappy`, the old one leaves on `spring.exit`. A changed word fades in over 140 ms, and the slot springs to its new width, so the rest of the line slides. The title shimmers and the spinner turns only while input streams or the call runs.
 
-**Changes from upstream:**
+**Reduced motion:** Widths snap. Icons cross-fade and new words fade in. The spinner stops, and details change height at once.
 
-- Uses kit semantic colors, local icons, and the kit disclosure animation.
-- Adds a status cross-fade and named live status.
-- Keeps zero, false, and null results visible instead of treating them as absent.
-- Replaces nested code cards with flat sections inside the tool boundary. Parameters and results sit in a tinted well instead of a second bordered card.
-- Preserves `ToolPart`, dynamic tool names, and the reusable `getStatusBadge` export.
-- Keeps section padding on input and output parts to preserve the flat card layout.
-- Adds the `compact` variant, `ToolStatusMark`, `ToolTail`, `formatToolDuration`, and the `icon`, `verb`, `target`, and `durationMs` header props. These additions are not in upstream.
+**Accessibility:** The line is a real button with `aria-expanded`. A polite live region reads each status as one sentence, such as "Failed to run check_sensor_hub". Failures have an icon and words, not only color. Code regions scroll with the keyboard. Copy buttons have names such as "Copy parameters". Closed details are inert.
+
+**Changes from upstream:** The pattern is the same Trace line and small Code Block. Added: `variant`, `verb`, `target`, `durationMs`, `approval`, `ToolTail`, `ToolStatusMark`, `ToolIconSwap` and `ToolReflow`. Input and output have a labeled header and a copy button. An error shows in a destructive Code Block. Approval has its own line words, and the Item under the line asks the question.
 
 ```tsx
 import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from "@sift-design/ui/ai/tool";
+import { IconTemperature } from "@tabler/icons-react";
 
-<Tool defaultOpen>
-  <ToolHeader type="dynamic-tool" toolName="check_sensor_hub" state="output-available" />
+<Tool>
+  <ToolHeader type={part.type} state={part.state} icon={IconTemperature} durationMs={1200} />
   <ToolContent>
-    <ToolInput input={{ area: "propagation-house", bench: 4 }} />
-    <ToolOutput output={{ temperature_c: 24.6, humidity_percent: 72 }} errorText={undefined} />
+    <ToolInput input={part.input} />
+    <ToolOutput output={part.output} errorText={part.errorText} />
   </ToolContent>
 </Tool>;
 ```
 
-```tsx
-import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput, ToolTail } from "@sift-design/ui/ai/tool";
-import { IconTerminal2 } from "@tabler/icons-react";
-
-<Tool variant="compact" open={open} onOpenChange={setOpen}>
-  <ToolHeader
-    type="dynamic-tool"
-    toolName="bash"
-    state={call.state}
-    icon={IconTerminal2}
-    target="larkspur sensors inspect --bench 4"
-    durationMs={call.durationMs}
-  />
-  {call.state === "input-available" && !open && <ToolTail output={call.output} />}
-  <ToolContent>
-    <ToolInput input={call.input} />
-    <ToolOutput output={call.output} errorText={call.errorText} />
-  </ToolContent>
-</Tool>;
-```
-
-Upstream reference: [AI Elements Tool](https://elements.ai-sdk.dev/components/tool).
+Upstream reference: [shadcn/ui AI Elements Tool](https://ui.shadcn.com/docs/ai-elements/radix/tool).
 
 ## Code block
 
-**When:** Display source code, structured data, or command output with optional line numbers. Use Snippet for a single copyable command.
+**When:** Show code or structured output from the assistant, with copy. For code that you write, use the kit Code Block (`@sift-design/ui/code-block`).
 
-**Structure:** `CodeBlock` provides source context and renders its children before `CodeBlockContent`. Compose `CodeBlockHeader` with `CodeBlockTitle` and `CodeBlockActions`. The title contains `CodeBlockFilename`. Actions can contain `CodeBlockLanguageSelector` and `CodeBlockCopyButton`. The selector contains Trigger, Value, Content, and Item parts with the `CodeBlockLanguageSelector` prefix.
+**Structure:** `CodeBlock` takes the source and renders the kit Code Block. Put a `CodeBlockHeader` inside it, with `CodeBlockTitle`, `CodeBlockFilename`, `CodeBlockLanguage` and `CodeBlockActions`. Actions can hold `CodeBlockCopyButton` and the `CodeBlockLanguageSelector` parts.
 
-For independent composition, use `CodeBlockContainer` and `CodeBlockContent`. A container does not provide copy context. Keep copy actions inside `CodeBlock`. `CodeBlockLanguage` remains available as a static language label.
+**Props:**
 
-**Props:** `CodeBlock` requires `code` and `language`. `showLineNumbers` defaults to `false`. It also accepts division element props. `CodeBlockContent` accepts the same three source props. `CodeBlockContainer` requires `language` and accepts element props, including style overrides for content visibility.
+- `CodeBlock`: `code`, `language` and `showLineNumbers`.
+- `CodeBlockCopyButton`: `onCopy`, `onError` and `timeout`. It is an icon button. Children add visible words.
+- `CodeBlockLanguageSelector` parts take the kit Select props.
+- `highlightCode(code, language, callback?)` returns tokens from the kit's shared highlighter. `highlightCode(code, language, true)` returns HTML. `useCodeClipboard` and `CodeCopyFeedback` serve inline code, such as Snippet.
+- Languages: bash, css, diff, html, javascript, json, jsx, markdown, python, sql, tsx, typescript and yaml. Other languages show as plain text.
 
-`CodeBlockCopyButton` accepts button props, `onCopy`, `onError`, and `timeout` (2000ms). It ignores repeated copies of unchanged source during success feedback. Changed source can be copied immediately. Selector parts accept their corresponding kit Select props. Selector Content defaults to `align="end"`. Control the selector value and update the code and language together.
+**Motion:** Text shows at once. It takes its colors when the language loads. The copy icon swaps to a check and back.
 
-`highlightCode(code, language, callback?)` returns cached `TokenizedCode` or `null` immediately. The callback receives an asynchronous result when needed. Tokenized results contain `tokens`, `fg`, and `bg`. An explicit boolean third argument preserves the earlier asynchronous two-string HTML result.
+**Reduced motion:** The copy icon cross-fades.
 
-**Motion:** Code appears immediately as escaped text while highlighting loads. Syntax highlighting does not animate or delay content. The copy icon swaps in place through the shared `CopyStateIcon`: the check pops in on `spring.lively`, the return to the copy icon settles on `spring.snappy`, and the old icon leaves on `spring.exit` with an 80ms fade. Nothing animates on first render. Feedback resets after `timeout`. The copy button keeps a stable minimum width. The language selector uses kit Select behavior without additional motion.
+**Accessibility:** The source is a keyboard-scrollable region named for its language, such as "json code". The copy button is named "Copy code", and a status message says when the code is copied. Line numbers are not read.
 
-**Reduced motion:** Only short opacity feedback remains. No text travels, scales, or blurs.
-
-**Accessibility:** The scrollable source region has a language label, visible focus, and keyboard access. Line numbers are hidden from assistive technology and excluded from copied source. The copy action announces success or failure. The language trigger defaults to the accessible name Code language. Keyboard users can choose options and close the selector with Escape.
-
-**Changes from upstream:**
-
-- Replaces bundled vendor themes with a CSS-variable theme and a fine-grained highlighter using the JavaScript regular-expression engine.
-- Token roles match the site: accent for keywords, danger for strings, muted for comments, and ink for functions.
-- Lazily loads TSX, TypeScript, JavaScript, JSON, Bash, CSS, HTML, Python, YAML, diff, and Markdown grammars.
-- Other supported language grammars load on demand. Failed loads keep readable plain text.
-- Uses one token tree for both themes and cancels stale display updates.
-- Bounds the token cache to 100 entries and uses complete source keys to avoid cache collisions.
-- Keeps the earlier boolean `highlightCode` overload and static `CodeBlockLanguage` export.
-- Adds accessible copy failure feedback and timer cleanup. Vendor themes are intentionally not retained.
+**Changes from upstream:** The kit Code Block draws the frame, header, scroll fades and line numbers. The shared highlighter colors the code, so the wrapper has no highlighter of its own. The earlier `code` and `language` props, the language selector and the copy callbacks stay. The copy button is icon-only by default. `CodeBlock` no longer sets `content-visibility`, so a block inside a disclosure measures its height correctly.
 
 ```tsx
-import { useState } from "react";
 import {
   CodeBlock,
   CodeBlockActions,
   CodeBlockCopyButton,
   CodeBlockFilename,
   CodeBlockHeader,
-  CodeBlockTitle,
-  CodeBlockLanguageSelector,
-  CodeBlockLanguageSelectorContent,
-  CodeBlockLanguageSelectorItem,
-  CodeBlockLanguageSelectorTrigger,
-  CodeBlockLanguageSelectorValue,
 } from "@sift-design/ui/ai/code-block";
 
-function SensorSource() {
-  const [language, setLanguage] = useState<"json" | "tsx">("json");
-  const code = language === "json" ? '{"bench": 4}' : "const bench = <p>Bench 4</p>;";
-  return (
-    <CodeBlock code={code} language={language} showLineNumbers>
-      <CodeBlockHeader>
-        <CodeBlockTitle>
-          <CodeBlockFilename>sensor-reading.{language}</CodeBlockFilename>
-        </CodeBlockTitle>
-        <CodeBlockActions>
-          <CodeBlockLanguageSelector value={language} onValueChange={(value) => setLanguage(value as "json" | "tsx")}>
-            <CodeBlockLanguageSelectorTrigger>
-              <CodeBlockLanguageSelectorValue />
-            </CodeBlockLanguageSelectorTrigger>
-            <CodeBlockLanguageSelectorContent>
-              <CodeBlockLanguageSelectorItem value="json">JSON</CodeBlockLanguageSelectorItem>
-              <CodeBlockLanguageSelectorItem value="tsx">TSX</CodeBlockLanguageSelectorItem>
-            </CodeBlockLanguageSelectorContent>
-          </CodeBlockLanguageSelector>
-          <CodeBlockCopyButton />
-        </CodeBlockActions>
-      </CodeBlockHeader>
-    </CodeBlock>
-  );
-}
+<CodeBlock code={'{ "bench": 4, "moisture": 23 }'} language="json">
+  <CodeBlockHeader>
+    <CodeBlockFilename>bench-4.json</CodeBlockFilename>
+    <CodeBlockActions>
+      <CodeBlockCopyButton />
+    </CodeBlockActions>
+  </CodeBlockHeader>
+</CodeBlock>;
 ```
 
-Upstream reference: [AI Elements Code Block](https://elements.ai-sdk.dev/components/code-block).
+Upstream reference: [shadcn/ui Code Block](https://ui.shadcn.com/docs/components/radix/code-block).
 
 ## Snippet
 
@@ -966,64 +1001,66 @@ import { Snippet, SnippetAddon, SnippetCopyButton, SnippetInput, SnippetText } f
 </Snippet>;
 ```
 
-Upstream reference: [AI Elements Snippet](https://elements.ai-sdk.dev/components/snippet).
+Upstream reference: [AI SDK Elements Snippet](https://elements.ai-sdk.dev/components/snippet). shadcn/ui did not rebuild this element.
 
 ## Sources
 
-**When:** show the links used to prepare an answer. Keep the list collapsed until the reader needs it.
+**When:** Show the links used to prepare an answer. Keep the list closed until the reader needs it.
 
-**Structure:** `Sources` contains `SourcesTrigger` and `SourcesContent`. Put one `Source` link inside the content for each reference.
+**Structure:** `Sources` is a kit `Trace` with a `TraceCollapsible`. It contains `SourcesTrigger` and `SourcesContent`. Put one `Source` link inside the content for each reference.
 
-**Props:** `SourcesTrigger.count` is required. `Source` accepts native anchor props, including `href`, `title`, and custom `children`. The root retains upstream div props. Supply custom trigger children to change the summary.
+**Props:** `SourcesTrigger.count` is required. The default summary reads "Used 4 sources". Pass `children` to write your own summary, or `asChild` to supply your own trigger element. `Sources` accepts `open`, `defaultOpen` and `onOpenChange`, plus native div props. `Source` accepts native anchor props. Its title is `children`, then `title`, then the link's hostname. Links open in a new tab by default; set `target` to change that.
 
-**Motion:** the kit disclosure measures its content height. Opening uses `spring.smooth` (280ms visual duration) with a `duration.quick` (140ms) fade. Closing uses `spring.exit` (160ms visual duration) with `duration.instant` (80ms) opacity. The chevron uses the matching CSS smooth spring.
+**Motion:** The list opens on the Trace collapsible. The kit disclosure measures the list height. Opening uses `spring.smooth` (280ms visual duration, no bounce) with a `duration.quick` (140ms) fade. Closing uses `spring.exit` (160ms) with a `duration.instant` (80ms) fade. The chevron turns on the matching CSS spring. A press during the motion turns it around from where it is. The list's margins stay inside the measured body, so the height does not jump when the motion starts or ends.
 
-**Reduced motion:** disclosure height changes immediately. Short opacity feedback remains. The chevron changes direction without a transition.
+**Reduced motion:** The height changes at once. The short fade remains. The chevron changes direction without a turn.
 
-**Accessibility:** the native trigger exposes expanded state. Collapsed links are inert. Each source needs a meaningful link title. Default links open a new tab. Override `target` if the current tab is more suitable.
+**Accessibility:** The trigger is a native button with expanded state. Closed links are inert. Each link ends with "(opens in a new tab)" for screen readers when it opens a new tab. The count uses mono tabular figures. Give each source a meaningful title.
 
 **Changes from upstream:**
 
-- Uses the kit disclosure instead of separate entrance classes.
-- Generates a local letter placeholder from the title. No favicon request is made.
-- Uses semantic colors, visible focus, and monospaced counts.
+- `Sources` also takes `open`, `defaultOpen` and `onOpenChange`, so the list can start open or be controlled.
+- The trigger count uses mono tabular figures.
+- `SourcesTrigger` keeps `asChild` and custom `children` from the earlier API.
+- The title falls back to the hostname when a source has no title.
+- Each link ends with a small arrow that marks it as external.
 
 ```tsx
 import { Sources, SourcesTrigger, SourcesContent, Source } from "@sift-design/ui/ai/sources";
 
 <Sources>
-  <SourcesTrigger count={1} />
+  <SourcesTrigger count={2} />
   <SourcesContent>
     <Source href="https://larkspur.example/guides/lavender-winter" title="Lavender winter care" />
+    <Source href="https://fernbrook.example/notes/cold-frames" title="Cold-frame ventilation" />
   </SourcesContent>
 </Sources>;
 ```
 
-Upstream reference: [AI Elements Sources](https://elements.ai-sdk.dev/components/sources).
+Upstream reference: [shadcn/ui AI Elements Sources](https://ui.shadcn.com/docs/ai-elements/radix/sources).
 
 ## Inline citation
 
-**When:** connect a short statement to its supporting sources. Let the reader inspect references beside the answer.
+**When:** Connect a short statement to its sources. Let the reader check a source without leaving the sentence.
 
-**Structure:** `InlineCitation` wraps `InlineCitationText` and `InlineCitationCard`. The card contains a trigger and body. The body contains `InlineCitationCarousel`, its header, and its content. Place source and quote parts inside carousel items. The header can contain the index and previous/next buttons.
+**Structure:** `InlineCitation` wraps `InlineCitationText` and `InlineCitationCard`. The card is a kit `HoverCard`. It contains `InlineCitationCardTrigger`, a kit `Button`, and `InlineCitationCardBody`. For several sources, put `InlineCitationCarousel` in the body, with its header, index, previous and next buttons, and content. Put `InlineCitationSource` and `InlineCitationQuote` inside each carousel item.
 
-**Props:** `InlineCitationCard` retains the kit hover-card props, including `open`, `defaultOpen`, and `onOpenChange`. `InlineCitationCardTrigger.sources` supplies source URLs. Optional `number` displays a numbered badge. Without it, the badge shows the first hostname and additional source count. Custom `children` replace this label. `InlineCitationSource` accepts `title`, `url`, and `description`. Native attributes remain available on the other parts. Carousel options, plugins, orientation, and `setApi` remain available.
+**Props:** `InlineCitationCard` keeps the hover card props, including `open`, `defaultOpen` and `onOpenChange`. `InlineCitationCardTrigger.sources` takes the source URLs. Set `number` to show a numbered citation. Without it, the trigger shows the first hostname and a muted "+N" for the other sources. `children` replace the label. `variant` keeps the earlier badge values; `outline`, `ghost` and `link` map to the same button variants, and every other value maps to `secondary`. `InlineCitationSource` takes `title`, `url` and `description`. Carousel options, plugins, orientation and `setApi` stay available.
 
-**Motion:** cards fade in with `duration.quick` (140ms) and out with `duration.instant` (80ms). Source selection cross-fades at the same durations. The kit carousel retains slide measurement, arrow-key navigation, and pointer interaction. The citation track overrides spatial translation, so cards do not slide.
+**Motion:** The card uses the kit hover card motion. It grows from its trigger: `spring.snappy` (200ms visual duration) from 0.94 scale, with a 140ms fade. It leaves on `spring.exit` (160ms) with an 80ms fade. Hover opens it at once; the pointer leaving closes it after 120ms. A new hover during the exit turns it around. Sources in the carousel cross-fade: 140ms in, 80ms out. The cited text takes a tint over 140ms while its card is open.
 
-**Reduced motion:** there is no card travel or scale. Source opacity changes use `duration.instant` (80ms). Card opening retains a short fade.
+**Reduced motion:** The card fades without scale or travel. Sources cross-fade in 80ms.
 
-**Accessibility:** the trigger is a real button. Hover, keyboard focus, and tap can open the card. Tab reaches its source link and enabled controls. Arrow keys change sources. Escape closes the card and returns focus to the trigger. Outside pointer interaction and focus close it. The index announces selection changes. Inactive slides are hidden from assistive technology and are inert. The source title links to its URL. Use concise, distinct titles.
+**Accessibility:** The trigger is a real button with `aria-haspopup="dialog"` and expanded state. Hover and keyboard focus preview the card. A click, tap or Enter keeps it open. A second click or tap closes it. Tab moves from the trigger into the card, through its links and enabled buttons, and then on to the next control. Escape closes the card and returns focus to the trigger. A press or focus outside closes it. The card is a dialog named "Citation sources". The index announces the current source. Hidden slides are inert. The trigger is 18px tall, so it does not change the line height; an invisible margin makes the target 30px tall. Its default name is "Citation 1, 2 sources" or "larkspur.example, 1 source". The name always starts with the visible label: a custom `aria-label` that leaves it out gets it in front. Links end with "(opens in a new tab)" for screen readers.
 
 **Changes from upstream:**
 
-- Adds optional numbered badges while keeping the hostname fallback. The badge is a compact 18px pill that does not change the line height; an invisible margin keeps the touch target large enough.
-- The cited text keeps its tint while its card is open, and the tint fades in 140ms.
-- Adds focus and click opening because hover alone does not support touch.
-- Adds explicit dismissal, disabled boundary controls, and a labelled dialog surface.
-- Links source titles and cross-fades carousel items.
-- Keeps the updated upstream selection-listener cleanup. Also synchronizes the index when the carousel reinitializes.
-- Replaces decorative icons with the kit icon set. No remote asset requests are made.
+- Adds numbered citations. The hostname label stays as the fallback.
+- Focus and click also open the card, because hover alone does not work on touch screens or with a keyboard.
+- A citation stays on the line of the word before it.
+- The card shows the title, a short description and the address in mono with an arrow.
+- Keeps the carousel parts, with a cross-fade instead of a slide, and disabled first and last buttons.
+- Uses the kit icon set. There are no remote requests.
 
 ```tsx
 import {
@@ -1032,47 +1069,25 @@ import {
   InlineCitationCard,
   InlineCitationCardTrigger,
   InlineCitationCardBody,
-  InlineCitationCarousel,
-  InlineCitationCarouselHeader,
-  InlineCitationCarouselIndex,
-  InlineCitationCarouselPrev,
-  InlineCitationCarouselNext,
-  InlineCitationCarouselContent,
-  InlineCitationCarouselItem,
   InlineCitationSource,
 } from "@sift-design/ui/ai/inline-citation";
 
-const url = "https://larkspur.example/guides/lavender-winter";
-
-<p>
-  <InlineCitation>
-    <InlineCitationText>Keep lavender roots clear of standing water.</InlineCitationText>
-    <InlineCitationCard>
-      <InlineCitationCardTrigger number={1} sources={[url]} />
-      <InlineCitationCardBody>
-        <InlineCitationCarousel>
-          <InlineCitationCarouselHeader>
-            <InlineCitationCarouselIndex />
-            <InlineCitationCarouselPrev />
-            <InlineCitationCarouselNext />
-          </InlineCitationCarouselHeader>
-          <InlineCitationCarouselContent>
-            <InlineCitationCarouselItem>
-              <InlineCitationSource
-                title="Lavender winter care"
-                url={url}
-                description="Winter care notes for potted lavender."
-              />
-            </InlineCitationCarouselItem>
-          </InlineCitationCarouselContent>
-        </InlineCitationCarousel>
-      </InlineCitationCardBody>
-    </InlineCitationCard>
-  </InlineCitation>
-</p>;
+<InlineCitation>
+  <InlineCitationText>Water only when the top of the mix is dry.</InlineCitationText>
+  <InlineCitationCard>
+    <InlineCitationCardTrigger sources={["https://larkspur.example/guides/lavender-winter"]} number={1} />
+    <InlineCitationCardBody className="w-72 p-4">
+      <InlineCitationSource
+        title="Lavender winter care"
+        url="https://larkspur.example/guides/lavender-winter"
+        description="Care notes for lavender in pots at Fernbrook Greenhouse."
+      />
+    </InlineCitationCardBody>
+  </InlineCitationCard>
+</InlineCitation>;
 ```
 
-Upstream reference: [AI Elements Inline citation](https://elements.ai-sdk.dev/components/inline-citation).
+Upstream reference: [shadcn/ui AI Elements Inline Citation](https://ui.shadcn.com/docs/ai-elements/radix/inline-citation).
 
 ## Image
 
@@ -1110,148 +1125,211 @@ function BenchImage({ image, pending }: { image: Experimental_GeneratedImage; pe
 }
 ```
 
-Upstream reference: [AI Elements Image](https://elements.ai-sdk.dev/components/image).
+Upstream reference: [AI SDK Elements Image](https://elements.ai-sdk.dev/components/image). shadcn/ui did not rebuild this element.
 
 ## Task
 
-**When:** Show the work items and files used during an operation.
+**When:** Show the steps an agent takes, as it takes them, grouped into tasks such as "Finding the zone 4 valve records". Use Plan for steps chosen before the work starts.
 
-**Structure:** `Task` → `TaskTrigger` + `TaskContent` → `TaskItem` → `TaskItemFile`.
+**Structure:** `Task` is a Trace with one TraceCollapsible. Several tasks stack in a column. `TaskTrigger` is the line that opens the task. `TaskContent` holds the steps behind the Trace rule, in a Trace. Each `TaskItem` is a Trace line with an optional icon. `TaskItemFile` is a mono pill for a file name inside a step.
 
-**Props:** `Task` accepts the kit Collapsible props and defaults `defaultOpen` to `true`. `TaskTrigger` requires `title`. Custom children replace its default label and icons. `asChild` supports a custom trigger. Items and file chips accept standard div props. File chips are 24px tinted pills with mono names.
+**Props:**
 
-**Motion:** Kit Collapsible measures content height. Opening uses `spring.smooth` (280ms visual duration); closing uses `spring.exit` (160ms visual duration). Content fades in for `duration.quick` (140ms) and out for `duration.instant` (80ms). The chevron uses `--spring-snappy-duration` (358ms) and `--spring-snappy`.
+- `Task`: kit Collapsible props. `defaultOpen` is `true`.
+- `TaskTrigger`: `title`, plus the kit additions `status` and `icon`. Children, or `asChild`, make the child the trigger, as before.
+- `TaskItem`: the kit additions `status` and `icon`.
+- `TaskStatus` (kit addition) is `"running"`, `"done"` or `"error"`. Leave it out when the state is not known.
 
-**Reduced motion:** Height and chevron change immediately. Short content fades remain.
+| `status` | Trigger icon | Line |
+| --- | --- | --- |
+| none | `icon`, or a search icon | plain |
+| `running` | `icon`, or a dotted circle | shimmers |
+| `done` | `icon`, or a checked circle | plain |
+| `error` | Crossed circle | danger color |
 
-**Accessibility:** The default trigger is a real button. It exposes expanded state and a visible focus outline. Closed content becomes inert. File icons are decorative. Add operation status outside the trigger when needed.
+- Write each title in the tense of its status: "Finding" while it runs, "Found" after, "Failed to find" on an error.
+- Give each step a stable key, so new steps arrive and earlier steps stay still.
+
+**Motion:** A step added after the first render arrives below the last one with `arrivalMotion`: it fades in, drops 6 px and scales from 0.98 on `spring.smooth`. Earlier steps never replay it. When the status changes, the new icon pops in on `spring.snappy` and the old one leaves on `spring.exit`. Only one line shimmers at a time: when the task is open and a step runs, that step shimmers and the task line stays still. When the task is closed, its line shimmers for it. The task opens on `spring.smooth` and closes on `spring.exit`.
+
+**Reduced motion:** Steps fade in over 140 ms with no travel or scale. Icons cross-fade. Heights change at once.
+
+**Accessibility:** The line is a button with `aria-expanded`. Its title is a polite live region, so "Found the zone 4 valve records" is read when the task ends. A failure has an icon and words, not only color. A closed body is inert.
 
 **Changes from upstream:**
 
-- Uses semantic surfaces, compact text, and monospaced file names.
-- Replaces the default div trigger with a button.
-- Uses the kit disclosure motion instead of entrance utility animations.
-- Replaces icons with the kit icon set.
+- The shadcn pattern is a TraceCollapsible with Trace lines. This version keeps the AI SDK Elements exports and props on that pattern.
+- Added `TaskStatus`, and `status` and `icon` on `TaskTrigger` and `TaskItem`.
+- One focus of shimmer: the running step, or the task line when the task is closed.
+- New steps arrive with `arrivalMotion`. Status icons pop in.
+- File names are mono pills.
+- `asChild` on `Task` and `TaskContent` is ignored, because the Trace parts own their elements.
+- Data slots: `task` on the root and `task-item` on each step. The line and the content use the Trace slots. `task-trigger` stays on a custom trigger.
 
 ```tsx
-import { Task, TaskTrigger, TaskContent, TaskItem, TaskItemFile } from "@sift-design/ui/ai/task";
+import { Task, TaskContent, TaskItem, TaskItemFile, TaskTrigger } from "@sift-design/ui/ai/task";
+import { IconFileText, IconSearch } from "@tabler/icons-react";
 
 <Task>
-  <TaskTrigger title="Reading the stock sheet" />
+  <TaskTrigger
+    title={running ? "Finding the zone 4 valve records" : "Found the zone 4 valve records"}
+    status={running ? "running" : "done"}
+  />
   <TaskContent>
-    <TaskItem>
-      <TaskItemFile>herb-stock.csv</TaskItemFile>
-      Checked basil and mint quantities
+    <TaskItem key="search" icon={IconSearch} status="done">
+      Searched the maintenance log for zone 4
+    </TaskItem>
+    <TaskItem key="read" icon={IconFileText} status={running ? "running" : "done"}>
+      {running ? "Reading" : "Read"} <TaskItemFile>valve-schedule.csv</TaskItemFile>
     </TaskItem>
   </TaskContent>
 </Task>;
 ```
 
-Upstream reference: [AI Elements Task](https://elements.ai-sdk.dev/components/task).
+Upstream reference: [shadcn/ui AI Elements Task](https://ui.shadcn.com/docs/ai-elements/radix/task).
 
 ## Plan
 
-**When:** Present proposed steps for review before work starts.
+**When:** Show the steps an agent chose before it started, and how far it got. Use Task for steps that appear as the agent takes them.
 
-**Structure:** `Plan` → `PlanHeader` with `PlanTitle`, `PlanDescription`, and optional `PlanAction`. Put `PlanTrigger` inside the action. `PlanContent` holds collapsible steps. `PlanFooter` holds the review status and actions.
+**Structure:** `Plan` is a Trace with one TraceCollapsible. `PlanHeader` is a row: the Trace line that opens the plan, then any `PlanAction`. The line holds a route icon, `PlanTitle` and `PlanDescription`. `PlanContent` holds the steps behind the Trace rule, in a Trace. Put each step in a `TraceLine` from `@sift-design/ui/trace`. A short paragraph can come first. `PlanFooter` is a row of actions under the plan.
 
-**Props:** `Plan` accepts the kit Collapsible props, including `open`, `defaultOpen`, and `onOpenChange`. `isStreaming` defaults to `false`. It applies Shimmer to the title and description. Both accept string children. Other parts accept their matching kit Card props. The trigger accepts custom children and CollapsibleTrigger props. Editing and saving belong to the consumer.
+**Props:**
 
-**Motion:** The card stays still. Content opens on `spring.smooth` (280ms visual duration) and closes on `spring.exit` (160ms visual duration). Content fades in for `duration.quick` (140ms) and out for `duration.instant` (80ms). The chevron uses `--spring-snappy-duration` (358ms). Shimmer owns the streaming text effect and stops when `isStreaming` becomes false.
+- `Plan`: `isStreaming`, plus kit Collapsible props (`open`, `defaultOpen`, `onOpenChange`).
+- While `isStreaming` is true, the line shimmers and the root has `aria-busy`. Set it to false the moment the work stops.
+- `PlanTitle` and `PlanDescription` take a string. Use the description for progress, such as "2 of 4 done".
+- `PlanAction`: controls such as Stop. They sit at the end of the header row, outside the button that opens the plan.
+- `PlanTrigger`: renders its children only. The whole line opens the plan, so it needs no separate trigger.
+- For each step, set the `TraceLine` status: `"running"` on the current step while the plan streams, and `"pending"` on steps not started. Pair each status with an icon and a word for screen readers.
 
-**Reduced motion:** Content height and chevron update immediately. Short content fades remain. Shimmer uses its own reduced-motion treatment.
+**Motion:** The plan opens on `spring.smooth` and closes on `spring.exit`. The chevron turns on the snappy spring. Only one line shimmers at a time: when the plan is open and a step runs, that step shimmers and the header line stays still. When the plan is closed, the header shimmers for it. The shimmer stops when `isStreaming` turns false. An extra-small button in `PlanAction` fits the header line, so a control can come and go without a jump.
 
-**Accessibility:** `aria-busy` reflects streaming state. The default trigger has the accessible name “Toggle plan”. Closed content becomes inert. Add a separate status message for draft completion. Name every editing field.
+**Reduced motion:** The height and the chevron change at once. Shimmer follows its own reduced-motion rule.
+
+**Accessibility:** The line is a button with `aria-expanded`. Actions are separate buttons, never inside the line. A closed body is inert. The demo gives each step a word, such as "in progress", next to its icon.
 
 **Changes from upstream:**
 
-- Uses the kit card spacing, type, icons, and semantic colors.
-- Adds a streaming state attribute and busy semantics.
-- Uses measured kit disclosure motion and a rotating chevron.
-- Preserves custom trigger children.
+- The shadcn pattern is a TraceCollapsible with Trace lines. This version keeps the AI SDK Elements exports and props on that pattern.
+- The card frame is gone. `PlanHeader`, `PlanContent` and `PlanFooter` render Trace parts and rows. Their props stay typed as the card parts.
+- `PlanAction` children move out of the line, so no button sits inside a button.
+- `PlanTrigger` renders only its children.
+- One focus of shimmer: the running step, or the header when the plan is closed.
+- Progress uses mono figures.
+- `asChild` on `Plan` is ignored, because the Trace parts own their elements.
+- Data slots: `plan`, `plan-header`, `plan-action` and `plan-footer`. The line, title, description and content use the Trace slots.
 
 ```tsx
-import {
-  Plan,
-  PlanHeader,
-  PlanTitle,
-  PlanDescription,
-  PlanAction,
-  PlanTrigger,
-  PlanContent,
-  PlanFooter,
-} from "@sift-design/ui/ai/plan";
+import { Plan, PlanAction, PlanContent, PlanDescription, PlanHeader, PlanTitle } from "@sift-design/ui/ai/plan";
 import { Button } from "@sift-design/ui/button";
+import { TraceIcon, TraceLine, TraceTitle } from "@sift-design/ui/trace";
+import { IconCircle, IconCircleCheck, IconCircleDot } from "@tabler/icons-react";
 
-<Plan defaultOpen isStreaming={false}>
+<Plan isStreaming={isStreaming} defaultOpen>
   <PlanHeader>
-    <PlanTitle>Restock the herb bench before Saturday</PlanTitle>
-    <PlanDescription>Review the stock count and prepare the price cards.</PlanDescription>
+    <PlanTitle>Repair the zone 4 valve</PlanTitle>
+    <PlanDescription>1 of 3 done</PlanDescription>
     <PlanAction>
-      <PlanTrigger />
+      <Button variant="ghost" size="xs" onClick={stop}>
+        Stop
+      </Button>
     </PlanAction>
   </PlanHeader>
   <PlanContent>
-    <ol>
-      <li>Move 24 basil pots to the retail bench.</li>
-    </ol>
+    <TraceLine>
+      <TraceIcon>
+        <IconCircleCheck />
+      </TraceIcon>
+      <TraceTitle>Pause the zone 4 misting schedule</TraceTitle>
+    </TraceLine>
+    <TraceLine status={isStreaming ? "running" : undefined}>
+      <TraceIcon>
+        <IconCircleDot />
+      </TraceIcon>
+      <TraceTitle>Find a spare valve</TraceTitle>
+    </TraceLine>
+    <TraceLine status="pending">
+      <TraceIcon>
+        <IconCircle />
+      </TraceIcon>
+      <TraceTitle>Book John Smith for Thursday</TraceTitle>
+    </TraceLine>
   </PlanContent>
-  <PlanFooter>
-    <Button onClick={editPlan}>Edit plan</Button>
-  </PlanFooter>
 </Plan>;
 ```
 
-Upstream reference: [AI Elements Plan](https://elements.ai-sdk.dev/components/plan).
+Upstream reference: [shadcn/ui AI Elements Plan](https://ui.shadcn.com/docs/ai-elements/radix/plan).
 
 ## Queue
 
-**When:** Keep queued follow-up messages and todos visible while other work continues.
+**When:** Show the agent's todo list, split into what is left and what is done. A section can also hold queued messages that wait to be sent.
 
-**Structure:** `Queue` → `QueueSection` → `QueueSectionTrigger` with `QueueSectionLabel` + `QueueSectionContent`. Content contains `QueueList` with keyed `QueueItem` children. Items support `QueueItemIndicator`, `QueueItemContent`, `QueueItemDescription`, and `QueueItemActions` with `QueueItemAction`. Use `QueueItemAttachment` with `QueueItemFile` or `QueueItemImage` for attachments.
+**Structure:** `Queue` is a Trace. Each `QueueSection` is a TraceCollapsible: `QueueSectionTrigger` holds `QueueSectionLabel`, such as "2 to do", and `QueueSectionContent` holds a `QueueList`. `QueueList` is a Trace with list semantics. Each `QueueItem` is a list item with a Trace line: `QueueItemIndicator` (the icon), `QueueItemContent` (the text), `QueueItemDescription` (a mono fact) and `QueueItemActions` with `QueueItemAction` buttons. `QueueItemAttachment` with `QueueItemFile` or `QueueItemImage` sits under the line.
 
-**Props:** `QueueSection` accepts Collapsible props and defaults `defaultOpen` to `true`. `QueueSectionLabel` takes `label`, optional `count`, and optional `icon`. `completed` changes indicator, content, and description styles. It does not manage todo state. `QueueItemAction` accepts Button props except `variant` and `size`. `QueueList` accepts ScrollArea props and limits height to 192px by default. `QueueMessagePart`, `QueueMessage`, and `QueueTodo` are exported interfaces. They support declaration merging, matching the current upstream source.
+**Props:**
 
-**Motion:** `QueueList` owns `AnimatePresence` with initial arrivals disabled. Give every direct `QueueItem` a stable key. New items use `arrivalMotion` and `spring.smooth` (280ms visual duration). Exits use `spring.exit` (160ms visual duration), with an 80ms `duration.instant` fade. Rows use `reflowTransition` to close gaps. Completion changes the text color over `duration.quick` (140ms) and draws the kit strike across the item text (see Display, Shared animation settings). Actions fade over 140ms. Sections use kit Collapsible motion: `spring.smooth` to open, `spring.exit` to close, and 140ms/80ms fades.
+- `QueueSection`: kit Collapsible props. `defaultOpen` is `true`.
+- `QueueSectionLabel`: `label`, `count` and `icon`. The count is mono.
+- `QueueItem`: the kit addition `status`, the Trace line status. Set `"running"` on the todo in progress only while the agent streams.
+- `QueueItemIndicator`: `completed`, or the kit addition `status`. Children replace the icon, for example a message icon.
 
-**Reduced motion:** Items use a 140ms arrival fade and an 80ms exit fade. Travel, scale, and row reflow stop. Section height and chevrons change immediately. Completion feedback remains.
+| Todo `status` | Section | Icon | Screen reader word | `QueueItem` status |
+| --- | --- | --- | --- | --- |
+| `pending` | To do | Circle | To do | none |
+| `in_progress` (kit addition) | To do | Dotted circle | In progress | `"running"` while the agent streams |
+| `completed` | Completed | Checked circle | Completed | none |
 
-**Accessibility:** Actions appear on hover and keyboard focus. Touch devices show actions without hover. Give each icon action an accessible name. Use a real checkbox or a button with checkbox semantics to change completion. Give meaningful images an `alt` value. Scroll regions have keyboard access; set a specific `aria-label`. Move focus to a surviving control after removing a focused item. Announce user actions in a separate status region.
+- `QueueItemContent`: `completed` draws the kit strike-through across the text.
+- `QueueItemAction`: Button props except `variant` and `size`. Give each one a name, such as "Remove: Add the new mint price".
+- `QueueList`: keeps the ScrollArea props for old code, but the list now grows with its todos. Give it an `aria-label`, and give each item a stable key.
+- `QueueTodo`, `QueueMessage` and `QueueMessagePart` stay as exported interfaces.
+
+**Motion:** A todo that moves from To do to Completed leaves one list and arrives in the other. The leaving todo stays where it was, out of the flow, and fades out over 140 ms. The todos under it slide up on `spring.smooth`. The new todo arrives with `arrivalMotion` and the Completed section grows on `spring.smooth`. Both counts tick: the new number rises in when the count grows and drops in when it shrinks. A new status icon pops in on `spring.snappy`. Only the running todo shimmers, and only while the agent streams. Sections open on `spring.smooth` and close on `spring.exit`. Actions fade in over 140 ms on hover or focus.
+
+**Reduced motion:** Todos fade in over 140 ms and out over 60 ms with no travel. The other todos move at once. Counts and icons cross-fade. Heights change at once.
+
+**Accessibility:** The list has list semantics, and each todo is a list item. Each todo says its status in words before its text, such as "In progress: Charge the card reader". The count is read as a number. Actions show on hover and on keyboard focus, and always on touch screens. A closed section is inert.
 
 **Changes from upstream:**
 
-- Adds item arrival, exit, and reflow motion inside QueueList.
-- Keeps completed text readable and draws its strike-through instead of fading it in. Only the item text is struck through. Its description stays in muted text and does not fade, so it keeps AA contrast. File chips are pills.
-- Adds focus and touch access to item actions.
-- Uses monospaced counts and file names, semantic surfaces, and kit icons.
-- Fixes the scroll viewport height limit.
+- The shadcn pattern is Trace sections with Trace lines. This version keeps the AI SDK Elements exports and props on that pattern.
+- The ScrollArea and its 192 px height limit are gone.
+- Added `in_progress` to `QueueTodo`, `status` on `QueueItem` and `QueueItemIndicator`, and icon children on `QueueItemIndicator`.
+- Each status has an icon and a word. Counts are mono and tick.
+- Todos arrive with `arrivalMotion`. A leaving todo is pinned in place by the list, not by Motion's `popLayout`, because `popLayout` adds the page scroll to its measure and can place the todo far from where it was.
+- `completed` on `QueueItemContent` draws the kit strike-through. Descriptions keep their color.
+- File names are mono pills. Actions show on focus and on touch screens.
+- `asChild` on the list, section and content is ignored, because the Trace parts own their elements.
+- Data slots: `queue`, `queue-list`, `queue-count`, `queue-item`, `queue-item-actions`, `queue-item-action`, `queue-item-attachment`, `queue-item-image` and `queue-item-file`. The section, trigger, label, indicator, content and description use the Trace slots.
 
 ```tsx
 import {
   Queue,
-  QueueSection,
-  QueueSectionTrigger,
-  QueueSectionLabel,
-  QueueSectionContent,
-  QueueList,
   QueueItem,
-  QueueItemIndicator,
   QueueItemContent,
+  QueueItemDescription,
+  QueueItemIndicator,
+  QueueList,
+  QueueSection,
+  QueueSectionContent,
+  QueueSectionLabel,
+  QueueSectionTrigger,
 } from "@sift-design/ui/ai/queue";
+import { IconList } from "@tabler/icons-react";
 
 <Queue>
   <QueueSection>
     <QueueSectionTrigger>
-      <QueueSectionLabel label="Todos" count={todos.length} />
+      <QueueSectionLabel count={todos.length} label="to do" icon={<IconList />} />
     </QueueSectionTrigger>
     <QueueSectionContent>
-      <QueueList aria-label="Herb bench todos">
+      <QueueList aria-label="To do">
         {todos.map((todo) => (
-          <QueueItem key={todo.id}>
-            <div className="flex gap-2">
-              <QueueItemIndicator completed={todo.status === "completed"} />
-              <QueueItemContent completed={todo.status === "completed"}>{todo.title}</QueueItemContent>
-            </div>
+          <QueueItem key={todo.id} status={isStreaming && todo.status === "in_progress" ? "running" : undefined}>
+            <QueueItemIndicator status={todo.status} />
+            <QueueItemContent>{todo.title}</QueueItemContent>
+            {todo.description && <QueueItemDescription>{todo.description}</QueueItemDescription>}
           </QueueItem>
         ))}
       </QueueList>
@@ -1260,48 +1338,55 @@ import {
 </Queue>;
 ```
 
-Upstream reference: [AI Elements Queue](https://elements.ai-sdk.dev/components/queue).
+Upstream reference: [shadcn/ui AI Elements Queue](https://ui.shadcn.com/docs/ai-elements/radix/queue).
 
 ## Confirmation
 
-**When:** request permission before a tool performs a consequential action. Show the decision in the same location.
+**When:** ask the person before a tool does something that matters, such as sending an email or deleting files. Keep the answer in the same place, so the thread shows who decided what.
 
-**Structure:** `Confirmation` → `ConfirmationTitle` + `ConfirmationActions` → `ConfirmationAction`. Put `ConfirmationRequest`, `ConfirmationAccepted`, and `ConfirmationRejected` inside the title. These parts render only for their matching state.
+**Structure:** `Confirmation` renders an outline Item (`size="sm"`) in its own ItemGroup, because a kit Item is a list item. Inside is one body row. Put an optional `ItemMedia` first, then `ConfirmationTitle` (ItemContent and ItemTitle), then `ConfirmationActions` (ItemActions) with `ConfirmationAction` buttons. Wrap any part in `ConfirmationRequest`, `ConfirmationAccepted` or `ConfirmationRejected` to show it only in that state. The title, the media and the actions share a row and wrap on narrow screens. Other request content, such as a recipient line, takes a full row of its own.
 
-**Props:** `state` uses `ToolUIPart["state"]` from the installed `ai` package. `approval` contains `id`, optional `approved`, and optional `reason`. No approval, `input-streaming`, and `input-available` render nothing. Actions accept the kit Button props. Use an outline button for Deny.
+**Props:** `state` is `ToolUIPart["state"]` from the `ai` package. `approval` is `{ id, approved?, reason? }`. Nothing renders without an approval or while the state is `input-streaming` or `input-available`. `ConfirmationRequest` and `ConfirmationActions` show while the state is `approval-requested`. `ConfirmationAccepted` and `ConfirmationRejected` show once the state is `approval-responded`, `output-denied` or `output-available`. `variant` takes the Alert tones (`good`, `warning`, `destructive`) and tints the box. `ConfirmationAction` takes Button props and defaults to `size="sm"` and `type="button"`. Use `variant="outline"` for Deny. The other parts take the props of the elements they render.
 
-**Motion:** decision content cross-fades in place with `duration.quick` (140ms) for entry and `duration.instant` (80ms, `leave`) for exit. A measured wrapper adjusts height with `spring.smooth` (280ms, no bounce). A resize observer tracks text wrapping without scaling the text. Existing content does not replay its entrance.
+**Motion:** when the person answers, the request swaps for its outcome in place. The old content fades out over **80ms** on `leave`. The outcome fades in over **140ms** after a **60ms** delay and rises 4px on **spring.smooth** (280ms, no overshoot). The box height moves between the two on spring.smooth when it grows and on **spring.exit** (160ms) when it shrinks, so the border never jumps. The motion is interruptible: asking again during the swap turns it around from the current height. Nothing moves on first render.
 
-**Reduced motion:** height updates immediately. Only the short opacity transitions remain.
+**Reduced motion:** the content cross-fades in place: 140ms in, 80ms out. There is no rise and no height motion.
 
-**Accessibility:** the root is a polite live status. Actions are real buttons with visible focus. Give actions specific labels. The application owns approval and must handle the tool response. Approval alone does not prove that the tool completed its action.
+**Accessibility:** the box is a polite status, so the outcome is read when it appears. The actions are real buttons with visible focus. Name the action in the buttons ("Approve", "Keep draft") and name the person and the action in the outcome ("Jane Doe approved sending the order confirmation to Hollins Florist."). The actions leave with the request, so move focus to a control that stays. The app owns the approval and the tool call. An approval alone does not mean that the tool ran.
 
 **Changes from upstream:**
 
-- Uses semantic surfaces and kit buttons.
-- Removes obsolete type-error directives for the installed `ai` version.
-- Adds measured height motion and decision cross-fades.
-- Uses a polite status instead of an interrupting alert.
+- The shadcn pattern is a plain Item and becomes a Tool line after the answer. The kit keeps the state parts and shows the outcome in the same box.
+- The swap fades in place and moves the box height. Upstream has no motion.
+- The box is a polite live status, and the `variant` prop tints it with the Alert tones.
+- Extra request content takes its own row below the title. The actions stay right-aligned.
 
 ```tsx
+import { ItemMedia } from "@sift-design/ui/item";
 import {
   Confirmation,
-  ConfirmationTitle,
-  ConfirmationRequest,
   ConfirmationAccepted,
-  ConfirmationRejected,
-  ConfirmationActions,
   ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationRejected,
+  ConfirmationRequest,
+  ConfirmationTitle,
 } from "@sift-design/ui/ai/confirmation";
+import { IconMail } from "@tabler/icons-react";
 
 <Confirmation
-  state={approved === undefined ? "approval-requested" : "approval-responded"}
   approval={{ id: "order-1048", approved }}
+  state={approved === undefined ? "approval-requested" : "approval-responded"}
 >
+  <ConfirmationRequest>
+    <ItemMedia variant="icon">
+      <IconMail aria-hidden="true" />
+    </ItemMedia>
+  </ConfirmationRequest>
   <ConfirmationTitle>
-    <ConfirmationRequest>Send the 40-tray order confirmation to Hollins Florist?</ConfirmationRequest>
-    <ConfirmationAccepted>Sending approved.</ConfirmationAccepted>
-    <ConfirmationRejected>No email was sent.</ConfirmationRejected>
+    <ConfirmationRequest>Send the order confirmation to Hollins Florist?</ConfirmationRequest>
+    <ConfirmationAccepted>Jane Doe approved sending the order confirmation to Hollins Florist.</ConfirmationAccepted>
+    <ConfirmationRejected>Jane Doe denied sending the order confirmation. No email was sent.</ConfirmationRejected>
   </ConfirmationTitle>
   <ConfirmationActions>
     <ConfirmationAction variant="outline" onClick={() => setApproved(false)}>
@@ -1312,78 +1397,87 @@ import {
 </Confirmation>;
 ```
 
-Upstream reference: [AI Elements Confirmation](https://elements.ai-sdk.dev/components/confirmation).
+Upstream reference: [shadcn/ui AI Elements Confirmation](https://ui.shadcn.com/docs/ai-elements/radix/confirmation).
 
 ## Question
 
-**When:** the assistant needs a choice, several choices, a written answer, or a combination before continuing.
+**When:** the assistant needs one answer before it goes on: a choice, several choices, a written answer or a mix. Use Questionnaire for several questions in a row.
 
-**Structure:** `Question` → `QuestionPrompt`, `QuestionDescription`, `QuestionOptions` → `QuestionOption`, optional `QuestionInput`, and `QuestionActions` → `QuestionSubmit`. Options are pill buttons. The selected pill's highlight travels between options on `selectionSpring` and passes under the labels. Place a visible label above the input. The form replaces its contents with an answer summary after successful submission.
+**Structure:** `Question` is a one-question kit Questionnaire in a bordered box: a `form` with a single item (a `fieldset`). Inside it, put `QuestionPrompt` and an optional `QuestionDescription`, then `QuestionOptions` → `QuestionOption`, an optional `QuestionInput`, and `QuestionActions` → `QuestionSubmit`. Options are Questionnaire choice rows: 8px radius, a `--control-line` border, and a radio or checkbox mark that fills with the accent. Add `QuestionnaireChoiceDescription` from `@sift-design/ui/questionnaire` inside an option for a second line. Give the input a visible label. After a successful send, the form swaps for a short summary with a "Change answer" button.
 
-**Props:** `selectionMode` is `single` by default or `multiple`. `value` and `defaultValue` contain `selectedValues: readonly string[]` and `text: string`. `onValueChange` receives the full value. `onSubmit(response, event)` receives selected values and trimmed optional text. It can return a promise. `disabled` disables input. Added `submitted` and `onSubmittedChange` control the summary. Added `summary` accepts content or a response-rendering function. The default summary displays option values and text. Use readable values, or supply a custom summary.
+**Props:** `selectionMode` is `"single"` (default) or `"multiple"`. `value` and `defaultValue` are `{ selectedValues: readonly string[]; text: string }`, and `onValueChange` gets the whole value. `onSubmit(response, event)` gets `{ selectedValues, text? }` with the text trimmed. It can return a promise. `disabled` turns off every control. `submitted` and `onSubmittedChange` control the summary, and `summary` sets its content or renders it from the response. By default the summary joins the chosen values and the text. `QuestionOption` takes `value` and the Button props it had before. `variant`, `size`, `asChild` and `loading` are accepted and ignored, because an option is now a choice row. `QuestionInput` takes Textarea props except `value` and `defaultValue`. `QuestionSubmit` takes Button props and stays disabled until there is an answer.
 
-**Motion:** single selection shares a highlight on `selectionSpring` (stiffness 700, damping 48, mass 0.6). Multiple selection fades each highlight for 140ms in and 80ms out. Submission cross-fades for 140ms in and 80ms out on `leave`. Measured height closes on `spring.exit` (160ms, no bounce) and opens on `spring.smooth` (280ms, no bounce).
+**Motion:** a chosen mark fills over 140ms while its check scales from 0.55 and draws in on **spring.snappy**, as in the kit checkbox. On send, the form fades out over **80ms** on `leave` and the summary fades in over **140ms** after a **60ms** delay. The box height moves between them on **spring.smooth** (280ms, no overshoot) when it grows and on **spring.exit** (160ms) when it shrinks, so nothing below jumps. "Change answer" runs the same swap back.
 
-**Reduced motion:** selection and height change immediately. Short state fades remain. No selection travel occurs.
+**Reduced motion:** the swap is a cross-fade in place with no height motion. The check appears with a fade and does not scale.
 
-**Accessibility:** the prompt labels the options. Single selection supports arrow keys, Home, End, Space, and one tab stop. Multiple selection uses checkbox roles. Give `QuestionInput` a visible label through `htmlFor` and `id`. Empty answers cannot submit. Pending submission disables controls. Failed submission preserves the answer and announces an error. The summary announces success. Change answer restores the form and focuses the first option.
+**Accessibility:** the prompt names the fieldset. Single choice is a native radio group with one tab stop, so the arrow keys move between options. Several choices are native checkboxes. A second click on the chosen option in single mode clears it. Enter on a chosen option sends the answer, and Command or Control with Enter sends it from anywhere, the text field included. An empty answer cannot be sent. While a send is pending, the controls are off. A failed send keeps the answer and shows an alert. The summary is a status, and focus moves to "Change answer". "Change answer" brings the form back and focuses the chosen option.
 
 **Changes from upstream:**
 
-- Adds selection motion, keyboard navigation, and prompt relationships.
-- Adds an answer summary and Change answer action after successful submission.
-- Adds pending feedback and recoverable submission errors.
-- Preserves single-select deselection, multiple selection, controlled values, and free text.
+- Built on the kit Questionnaire for one question. There is no progress and no Previous, Skip or Next.
+- Question keeps its own value, so the written text counts as an answer next to the choices.
+- Adds the summary after a send, "Change answer", a pending state and a send error.
+- A second click clears the chosen option in single mode. Command or Control with Enter sends from the text field.
+- Options are choice rows instead of pill buttons, so the earlier sliding highlight is gone.
 
 ```tsx
 import {
   Question,
-  QuestionPrompt,
-  QuestionDescription,
-  QuestionOptions,
-  QuestionOption,
-  QuestionInput,
   QuestionActions,
+  QuestionDescription,
+  QuestionInput,
+  QuestionOption,
+  QuestionOptions,
+  QuestionPrompt,
   QuestionSubmit,
 } from "@sift-design/ui/ai/question";
+import { QuestionnaireChoiceDescription } from "@sift-design/ui/questionnaire";
 
-<Question onSubmit={(response) => saveBenchAnswer(response)}>
-  <QuestionPrompt>Which bench should the lavender go on?</QuestionPrompt>
-  <QuestionDescription>Choose a bench, or enter another location.</QuestionDescription>
+<Question onSubmit={(response) => saveBench(response)}>
+  <div>
+    <QuestionPrompt>Which bench should the lavender go on?</QuestionPrompt>
+    <QuestionDescription>Choose one bench, or write another place below.</QuestionDescription>
+  </div>
   <QuestionOptions>
-    <QuestionOption value="Bench 2">Bench 2</QuestionOption>
-    <QuestionOption value="Bench 4">Bench 4</QuestionOption>
+    <QuestionOption value="Bench 4">
+      Bench 4
+      <QuestionnaireChoiceDescription>Full sun, next to the peppers</QuestionnaireChoiceDescription>
+    </QuestionOption>
+    <QuestionOption value="Bench 6">
+      Bench 6
+      <QuestionnaireChoiceDescription>Near collection</QuestionnaireChoiceDescription>
+    </QuestionOption>
   </QuestionOptions>
-  <label htmlFor="other-bench">Other location or note</label>
-  <QuestionInput id="other-bench" />
+  <label htmlFor="bench-note">Another place or a note</label>
+  <QuestionInput id="bench-note" />
   <QuestionActions>
-    <QuestionSubmit>Submit answer</QuestionSubmit>
+    <QuestionSubmit>Send answer</QuestionSubmit>
   </QuestionActions>
 </Question>;
 ```
 
-Upstream reference: [AI Elements Question](https://elements.ai-sdk.dev/components/question).
+Upstream reference: [shadcn/ui Questionnaire](https://ui.shadcn.com/docs/components/radix/questionnaire).
 
 ## Checkpoint
 
-**When:** a conversation can return to an earlier state. Place the checkpoint between messages, where that state was saved.
+**When:** mark a turn that the conversation can return to. Put it after that turn. Restore keeps the turn and removes every message after it.
 
-**Structure:** `Checkpoint` → `CheckpointTrigger` → optional `CheckpointIcon` + label. The root adds a trailing separator. The application owns restoration and removes or restores later messages.
+**Structure:** `Checkpoint` renders a separator Marker: a line on each side and centered MarkerContent. Put an optional `CheckpointIcon`, a short label and `CheckpointTrigger` inside it. The icon is a MarkerIcon with a bookmark by default. The trigger is a small outline Button. The app owns the restore: it removes the later messages and announces the result.
 
-**Props:** the root accepts div attributes. `CheckpointTrigger` accepts Button props and optional `tooltip` text. It defaults to `variant="ghost"` and `size="sm"`. `CheckpointIcon` accepts icon props or custom `children`. A tooltip requires the kit `TooltipProvider` above the component.
+**Props:** `Checkpoint` takes div props. `CheckpointIcon` takes Tabler icon props, or `children` for another icon. `CheckpointTrigger` takes Button props and an optional `tooltip`. It defaults to `variant="outline"`, `size="xs"`, `type="button"` and the label "Restore". A tooltip needs the kit `TooltipProvider` above it.
 
-**Motion:** pointer hover and keyboard focus reveal the action surface and icon through 140ms transitions (`--dur-quick`). The label remains visible at full contrast. Touch screens keep the action visible. In the specimen, later messages fade out over 80ms (`duration.instant`, `leave`). Their measured height closes on `spring.exit` (160ms, no bounce). Replaying messages uses `spring.smooth` (280ms) and a 140ms fade.
+**Motion:** the marker itself does not move. The trigger has the kit button press feedback. In the demo, restore fades the later messages out over **80ms** on `leave` while their height closes on **spring.exit** (160ms, no overshoot), so the space closes in one movement. Replay brings them back on **spring.smooth** (280ms) with a 140ms fade. A replay during the exit turns the height around from where it is.
 
-**Reduced motion:** action feedback uses `--dur-instant` (80ms). The specimen removes message height motion and keeps an 80ms exit fade.
+**Reduced motion:** the later messages fade out over 80ms and the space closes at once. There is no height motion.
 
-**Accessibility:** use a real button with a visible label. Explain restoration consequences in the tooltip and nearby text. The tooltip appears on hover or focus. Keep the button visible and preserve focus after restoration. Announce the result with a status message. Use an application-level confirmation if restoration permanently discards work.
+**Accessibility:** the trigger is a real button. Give it a name that says what it restores, for example `aria-label="Restore to lavender on bench 4"`, and keep the visible label short. Say what restore removes in the tooltip or nearby text. The tooltip opens on hover and on keyboard focus. After a restore, announce the result in a status line and move focus to a control that stays. A restored checkpoint has nothing after it, so disable its trigger until there is. Ask for a confirmation first if a restore discards work that cannot come back.
 
 **Changes from upstream:**
 
-- Replaces the decorative bookmark with a local icon.
-- Preserves the current upstream trigger's `className` forwarding in both tooltip modes.
-- Adds hover and focus feedback without hiding the label.
-- Keeps separator width flexible on narrow screens.
+- Adds `CheckpointIcon` with a bookmark icon and custom icon children.
+- `CheckpointTrigger` adds an optional tooltip and defaults its label to "Restore".
+- The marker content can wrap on narrow screens, and the lines keep a flexible width.
 
 ```tsx
 import { Checkpoint, CheckpointIcon, CheckpointTrigger } from "@sift-design/ui/ai/checkpoint";
@@ -1391,14 +1485,21 @@ import { TooltipProvider } from "@sift-design/ui/tooltip";
 
 <TooltipProvider>
   <Checkpoint>
-    <CheckpointTrigger tooltip="Return to bench 4 and remove the two later messages." onClick={restoreCheckpoint}>
-      <CheckpointIcon /> Restore checkpoint
+    <CheckpointIcon />
+    <span>Lavender on bench 4</span>
+    <CheckpointTrigger
+      aria-label="Restore to lavender on bench 4"
+      tooltip="Keeps this turn and removes the two later messages."
+      disabled={restored}
+      onClick={restore}
+    >
+      Restore
     </CheckpointTrigger>
   </Checkpoint>
 </TooltipProvider>;
 ```
 
-Upstream reference: [AI Elements Checkpoint](https://elements.ai-sdk.dev/components/checkpoint).
+Upstream reference: [shadcn/ui AI Elements Checkpoint](https://ui.shadcn.com/docs/ai-elements/radix/checkpoint).
 
 ## Assistant dock
 
@@ -1617,58 +1718,56 @@ import { ActivityEntry, ActivityLog } from "@sift-design/ui/ai/activity-log";
 
 ## Agent
 
-**When:** Show a helper definition before a run. Let people inspect its instructions, tools, and output schema.
+**When:** Show work the assistant hands to a subagent, as one line in the reply. Open it for the task, the tool calls and the result. Also use it to list the tools a subagent may call, with their schemas.
 
-**Structure:** `Agent` → `AgentHeader` + `AgentContent`. Content contains `AgentInstructions`, `AgentTools` with `AgentTool` children, and `AgentOutput`.
+**Structure:** `Agent` is a Trace with one collapsible line. `AgentHeader` is the line. `AgentContent` holds `AgentInstructions`, `AgentTools` and `AgentOutput`. Put the run's tool calls inside `AgentTools` as compact `Tool` parts, or list tool definitions with `AgentTool`.
 
-**Props:** `AgentHeader` requires `name` and accepts `model`. `AgentInstructions` takes a string child. `AgentTools` accepts accordion props, including `type`, `value`, and `defaultValue`. Each `AgentTool` requires `value` and an `ai` `Tool`. It displays the tool description and serializes its input schema. `AgentOutput` requires a TypeScript `schema` string. Parts retain their upstream element props.
+**Props:**
 
-**Motion:** Tool disclosure uses the kit accordion. Height opens with `spring.smooth` (0.28 seconds) and closes with `spring.exit` (0.16 seconds). Opacity uses `duration.quick` (140ms) in and `duration.instant` (80ms) out. Chevrons use the matching CSS spring curves and durations.
+- `Agent`: `open`, `defaultOpen` and `onOpenChange`.
+- `AgentHeader`: `name` and `model` (a Badge). `state` and `preliminary` come from the subagent's tool part. `durationMs` shows after the run ends. `summary` shows under the closed line while the run is active, such as the current step and "2/4".
 
-**Reduced motion:** Disclosure changes height immediately and retains short fades. Chevrons do not rotate.
+| Part state | Line |
+| --- | --- |
+| None | Ran … |
+| `input-streaming`, `input-available`, or `preliminary` output | Running …, shimmer, spinner |
+| `approval-requested` | Needs approval to run …, lock in warning color |
+| `output-available` | Ran …, robot icon |
+| `output-error` | Failed to run …, danger color, alert icon |
+| `output-denied` | Denied …, ban icon |
 
-**Accessibility:** Accordion triggers support keyboard activation and expose expanded state. Closed content is inert and hidden from assistive technology. Decorative icons are hidden. Use clear tool descriptions so each trigger has a useful name.
+- `AgentInstructions`: the task as a string.
+- `AgentTools`: kit Accordion props. It honors `type`, `value`, `defaultValue`, `onValueChange`, `collapsible`, `disabled`, `orientation` and `dir`.
+- `AgentTool`: `tool` (an AI SDK tool) and `value`. It opens to the input schema. It follows the `AgentTools` state.
+- `AgentOutput`: `schema`, a TypeScript type as a string.
 
-**Changes from upstream:**
+**Motion:** Details open on the kit Collapsible spring. The summary line grows in on `spring.smooth` and leaves on `spring.exit` when the run ends or opens. The prefix ("Running" to "Ran") fades in and the line slides to its new width. The shimmer and spinner run only while the subagent is active.
 
-- Uses semantic surfaces, compact type, and the kit icon set.
-- Removes nested decorative cards. Tool schemas use the shared `CodeBlock`.
-- Uses the kit disclosure motion and adds stable styling slots.
+**Reduced motion:** Heights and widths change at once. Words and icons keep short fades. The spinner stops.
+
+**Accessibility:** Lines are real buttons with `aria-expanded`. A polite live region reads the run status, and the summary is a polite live region while it shows. In `AgentTools`, the arrow keys, Home and End move between tools. A single, non-collapsible list marks its open tool `aria-disabled`. Schemas are keyboard-scrollable code regions with named copy buttons.
+
+**Changes from upstream:** This is the Subagent pattern under the earlier Agent names. Added: run state, `preliminary`, `durationMs`, `summary`, and open state on `Agent`. `AgentTools` keeps the accordion props of the earlier API and honors them. `AgentTool` opens to its schema in a small Code Block.
 
 ```tsx
-import {
-  Agent,
-  AgentHeader,
-  AgentContent,
-  AgentInstructions,
-  AgentTools,
-  AgentTool,
-  AgentOutput,
-} from "@sift-design/ui/ai/agent";
-import { jsonSchema } from "ai";
-
-const inventory = {
-  description: "read_inventory",
-  inputSchema: jsonSchema({
-    type: "object",
-    properties: { area: { type: "string" } },
-    required: ["area"],
-  }),
-};
+import { Agent, AgentContent, AgentHeader, AgentInstructions, AgentTools } from "@sift-design/ui/ai/agent";
 
 <Agent>
-  <AgentHeader name="Stock count helper" model="Quarry Swift" />
+  <AgentHeader
+    name="Market prep"
+    model="Quarry Swift"
+    state={part.state}
+    preliminary={part.preliminary}
+    summary="Counting stock on the retail benches 2/4"
+  />
   <AgentContent>
-    <AgentInstructions>Read inventory. Ask for approval before filing tasks.</AgentInstructions>
-    <AgentTools type="single" collapsible>
-      <AgentTool value="read_inventory" tool={inventory} />
-    </AgentTools>
-    <AgentOutput schema="type Report = { lowStock: string[] };" />
+    <AgentInstructions>Check the Saturday orders against the stock on the retail benches.</AgentInstructions>
+    <AgentTools type="multiple">{nestedToolCalls}</AgentTools>
   </AgentContent>
 </Agent>;
 ```
 
-Upstream reference: [AI Elements Agent](https://elements.ai-sdk.dev/components/agent).
+Upstream reference: [shadcn/ui AI Elements Subagent](https://ui.shadcn.com/docs/ai-elements/radix/subagent).
 
 ## Sandbox
 
@@ -1719,7 +1818,7 @@ import {
 </Sandbox>;
 ```
 
-Upstream reference: [AI Elements Sandbox](https://elements.ai-sdk.dev/components/sandbox).
+Upstream reference: [AI SDK Elements Sandbox](https://elements.ai-sdk.dev/components/sandbox). shadcn/ui did not rebuild this element.
 
 ## JSX preview
 
@@ -1767,82 +1866,98 @@ const components = {
 </JSXPreview>;
 ```
 
-Upstream reference: [AI Elements JSX Preview](https://elements.ai-sdk.dev/components/jsx-preview).
+Upstream reference: [AI SDK Elements JSX Preview](https://elements.ai-sdk.dev/components/jsx-preview). shadcn/ui did not rebuild this element.
 
 ## Terminal
 
-**When:** show command output during a run or after it ends.
+**When:** Show a command the agent runs and its output. Use it for builds, checks and scripts. Use Tool for a call with structured input and output.
 
-**Structure:** `Terminal` provides output and streaming state. Place `TerminalTitle`, `TerminalStatus`, and `TerminalActions` inside `TerminalHeader`. Actions contain `TerminalCopyButton` and `TerminalClearButton`. `TerminalContent` renders output unless you supply children. The default root composition includes these parts.
+**Structure:** `Terminal` is a Trace with one collapsible line. `TerminalHeader` is the line: `TerminalTitle` is the toggle, and `TerminalStatus` and `TerminalActions` sit after it. `TerminalContent` opens below the line and shows the output in a small kit Code Block. `TerminalCopyButton` and `TerminalClearButton` go in the actions. With no children, `Terminal` renders all of these.
 
-**Props:** `output: string` is required. `isStreaming` defaults to `false`. `autoScroll` defaults to `true`. `onClear` enables the clear action. Copy accepts `onCopy`, `onError`, and `timeout` (default `2000` milliseconds). Each part accepts its underlying element props.
+**Props:**
 
-**Motion:** new output scrolls directly to the bottom when `autoScroll` is enabled. Existing lines do not animate. The cursor uses a one-second stepped opacity cycle only while `isStreaming` is true. Buttons use the shared control motion. The copy icon swaps in place through the shared `CopyStateIcon`: the check pops in on `spring.lively`, the return settles on `spring.snappy`, and the old icon leaves on `spring.exit`.
+- `Terminal`: `output` (a string, with ANSI color codes or not), `isStreaming`, `autoScroll` (default `true`) and `onClear`.
+- Kit additions on `Terminal`: `command`, `exitCode`, `open`, `defaultOpen` (default `false`) and `onOpenChange`.
+- With a `command`, the title is a sentence. It reads "Running larkspur test" while output streams and "Ran larkspur test" after. When `exitCode` is not 0, it reads "larkspur test exited with code 1". Without a command, it reads "Terminal". Children replace the words.
+- The output opens when the first output of a run arrives. If the reader opens or closes it during the run, their choice stays.
+- `TerminalStatus` shows "Running" only while `isStreaming` is true. Children replace the word.
+- `TerminalCopyButton`: `onCopy`, `onError` and `timeout` (default 2000 ms). It copies the output without ANSI codes.
+- `TerminalClearButton` renders only when `Terminal` has `onClear`.
+- `TerminalContent`: `className` goes on the Code Block content, so `max-h-96` sets the height. Children replace the output.
+- ANSI foreground colors 30–37 and 90–97, bold, dim, italic and underline map to theme colors. Other codes are removed.
 
-**Reduced motion:** the cursor stays static. Output and scroll updates remain immediate.
+**Motion:** Output does not animate line by line. New lines appear at once. The output area grows on the kit Collapsible spring up to its maximum height, then scrolls. It stays on the newest line unless the reader scrolls up, and it follows again when they scroll back down. The title shimmers only while the command runs. "Running" fades in over 140 ms and leaves when the command ends. The output opens and closes on the kit Collapsible spring.
 
-**Accessibility:** copy and clear have accessible names. The output region has a name, keyboard focus, and a visible focus outline. Streaming status uses `role="status"`. Add a separate completion status for the command result. Output is not a live region because frequent lines can interrupt reading.
+**Reduced motion:** The shimmer stops, and the chevron turns at once. Height changes at once. "Running" keeps its short fade.
 
-**Changes from upstream:**
+**Accessibility:** The title is a real button with `aria-expanded`. The output is a scroll region named "Terminal output" that the keyboard can reach. "Running" is a status. A failed command has the error color and the words "exited with code 1", not only color. Copy and Clear have names. "Output copied" is announced. Closed output is inert.
 
-- A local ANSI (American National Standards Institute) Select Graphic Rendition parser replaces the external renderer.
-- Supported instructions: foreground colors `30–37`, `90–97`, bold, dim, italic, underline, reset, and individual style resets.
-- Semantic ink tokens replace literal terminal hues in both themes. Some color instructions share the same token.
-- Unsupported escape sequences do not execute. Extended colors are ignored. Text renders through spans, never injected markup.
-- Copy removes escape sequences and control characters from output.
-- The default streaming status reads “Running”.
+**Changes from upstream:** Upstream is a dark card with a header bar. The kit renders it as a Trace line that opens to a small Code Block, like Tool. Added: `command`, `exitCode`, `open`, `defaultOpen` and `onOpenChange`. Status is a word, not a dot. The blinking cursor is removed.
 
 ```tsx
-import { Terminal } from "@sift-design/ui/ai/terminal";
+import {
+  Terminal,
+  TerminalActions,
+  TerminalClearButton,
+  TerminalContent,
+  TerminalCopyButton,
+  TerminalHeader,
+  TerminalStatus,
+  TerminalTitle,
+} from "@sift-design/ui/ai/terminal";
 
-<Terminal
-  output={"$ npm test\n\u001b[32mPASS\u001b[0m tests/seedlings.test.ts\n"}
-  isStreaming={false}
-  onClear={() => setOutput("")}
-/>;
+<Terminal command="larkspur schedule check" output={output} isStreaming={running} exitCode={exitCode} onClear={clear}>
+  <TerminalHeader>
+    <TerminalTitle />
+    <TerminalStatus />
+    <TerminalActions>
+      <TerminalCopyButton />
+      <TerminalClearButton />
+    </TerminalActions>
+  </TerminalHeader>
+  <TerminalContent />
+</Terminal>;
 ```
 
-Upstream reference: [AI Elements Terminal](https://elements.ai-sdk.dev/components/terminal).
+Upstream reference: [shadcn/ui AI Elements Terminal](https://ui.shadcn.com/docs/ai-elements/radix/terminal).
 
 ## Stack trace
 
-**When:** explain a runtime error and let readers inspect its source locations.
+**When:** Show a JavaScript error and its call stack, for example from a failed tool call or test. Use Test results for a full test run.
 
-**Structure:** `StackTrace` parses the supplied trace and provides one disclosure root. `StackTraceHeader` contains `StackTraceError`, `StackTraceActions`, and `StackTraceExpandButton`. The error contains `StackTraceErrorType` and `StackTraceErrorMessage`. Actions contain `StackTraceCopyButton`. Place `StackTraceFrames` inside `StackTraceContent`.
+**Structure:** `StackTrace` is a Trace with one collapsible line. `StackTraceHeader` is the line. `StackTraceError` is its title, with `StackTraceErrorType` and `StackTraceErrorMessage`. `StackTraceActions` sit after the toggle and hold `StackTraceCopyButton`. `StackTraceContent` opens below the line in a small kit Code Block. It shows the first line of the error, then `StackTraceFrames`. With no children, `StackTrace` renders all of these.
 
-**Props:** `trace: string` is required. Control expansion with `open` and `onOpenChange`, or use `defaultOpen` (default `false`). `onFilePathClick(path, line?, column?)` enables source location buttons. `StackTraceContent.maxHeight` defaults to `400` pixels. `StackTraceFrames.showInternalFrames` defaults to `true`. Copy accepts `onCopy`, `onError`, and `timeout` (default `2000` milliseconds).
+**Props:**
 
-**Motion:** the shared kit disclosure opens measured height with `spring.smooth` (280 milliseconds visual duration). It closes with `spring.exit` (160 milliseconds, no bounce). Content fades in over `duration.quick` (140 milliseconds) and out over `duration.instant` (80 milliseconds). The chevron uses `--spring-snappy-duration` and `--spring-snappy` (358 milliseconds to rest). The copy icon swaps in place through the shared `CopyStateIcon`: the check pops in on `spring.lively`, the return settles on `spring.snappy`, and the old icon leaves on `spring.exit`.
+- `StackTrace`: `trace` (the error text), `open`, `defaultOpen`, `onOpenChange` and `onFilePathClick(path, line, column)`.
+- The title reads "Failed: TypeError: Cannot read properties of undefined". Children replace the words.
+- `StackTraceContent`: `maxHeight` (default 400 px). Longer frames scroll.
+- `StackTraceFrames`: `showInternalFrames` (default `true`). When it is `false`, a line counts the hidden frames.
+- `StackTraceCopyButton`: `onCopy`, `onError` and `timeout` (default 2000 ms). It copies the full trace.
+- `StackTraceExpandButton` stays for old code and renders nothing. The line itself is the toggle.
 
-**Reduced motion:** disclosure height and chevron rotation change immediately. Short content fades remain.
+**Motion:** The frames open and close on the kit Collapsible spring. The chevron turns on `spring.snappy`. A second click mid-motion turns the motion around from where it is.
 
-**Accessibility:** one real header button controls the frame region. The copy button remains separate from this trigger. Closed frames become inert immediately. File paths become buttons only when a click handler exists. Provide user feedback in `onCopy` and `onError`.
+**Reduced motion:** Height changes at once, and the content fades. The chevron turns at once.
 
-**Changes from upstream:**
+**Accessibility:** The line is a real button with `aria-expanded`. The error has an icon, the word "Failed" and the error color. Your frames use the body color. Internal frames, such as dependency (`node_modules`) and runtime frames, are quieter. With `onFilePathClick`, each path is a button, such as "src/irrigation/zone-4-schedule.ts:14:26". Paths break after a slash, not in a name. A long stack is a scroll region named "Stack frames". "Stack trace copied" is announced. Closed frames are inert.
 
-- One shared disclosure connects the header and content, including their expanded-state attributes.
-- A separate full-header trigger avoids nested controls. The error text and chevron are noninteractive header content.
-- Error messages wrap instead of truncating. Internal and `node_modules` frames use readable muted ink.
-- Parsed forms remain `at function (file:line:column)` and `at file:line:column`. Other frame text stays readable.
+**Changes from upstream:** Upstream is a card with a header bar and a separate expand button. The kit renders it as a Trace line that opens to a small Code Block, like Tool. The whole line is the toggle, so `StackTraceExpandButton` renders nothing. Frames use a hanging indent. A header `asChild` is ignored.
 
 ```tsx
 import {
   StackTrace,
-  StackTraceHeader,
-  StackTraceError,
-  StackTraceErrorType,
-  StackTraceErrorMessage,
   StackTraceActions,
-  StackTraceCopyButton,
-  StackTraceExpandButton,
   StackTraceContent,
+  StackTraceCopyButton,
+  StackTraceError,
+  StackTraceErrorMessage,
+  StackTraceErrorType,
   StackTraceFrames,
+  StackTraceHeader,
 } from "@sift-design/ui/ai/stack-trace";
 
-<StackTrace
-  trace={"TypeError: Missing moisture reading\n    at needsWater (src/irrigation.ts:18:24)"}
-  onFilePathClick={(path, line, column) => selectSource(path, line, column)}
->
+<StackTrace trace={error.stack} defaultOpen onFilePathClick={(path, line) => openFile(path, line)}>
   <StackTraceHeader>
     <StackTraceError>
       <StackTraceErrorType />
@@ -1851,115 +1966,123 @@ import {
     <StackTraceActions>
       <StackTraceCopyButton />
     </StackTraceActions>
-    <StackTraceExpandButton />
   </StackTraceHeader>
   <StackTraceContent>
-    <StackTraceFrames />
+    <StackTraceFrames showInternalFrames={false} />
   </StackTraceContent>
 </StackTrace>;
 ```
 
-Upstream reference: [AI Elements Stack Trace](https://elements.ai-sdk.dev/components/stack-trace).
+Upstream reference: [shadcn/ui AI Elements Stack Trace](https://ui.shadcn.com/docs/ai-elements/radix/stack-trace).
 
 ## Test results
 
-**When:** review a test run, identify failed tests, and inspect error details.
+**When:** Show a test run: the counts, each test file and each case. Use Stack trace for one error on its own.
 
-**Structure:** `TestResults` provides a summary. Its header contains `TestResultsSummary` and `TestResultsDuration`. `TestResultsContent` contains `TestResultsProgress` and suites. Each `TestSuite` contains `TestSuiteName`, optional `TestSuiteStats`, and `TestSuiteContent`. Each `Test` provides `TestStatus`, `TestName`, and `TestDuration` by default. Custom children can include `TestError`, `TestErrorMessage`, and `TestErrorStack`. Wrap error details with the kit `Collapsible` when needed.
+**Structure:** `TestResults` is a Trace with one collapsible line. `TestResultsHeader` is the line, with `TestResultsSummary` and `TestResultsDuration`. `TestResultsContent` opens below it and holds `TestResultsProgress` and one `TestSuite` per file. `TestSuite` is a collapsible line. `TestSuiteName` is the line, and a `TestSuiteStats` child of the suite moves into it, after the path. `TestSuiteContent` holds one `Test` per case. A `Test` with a `TestError` is a collapsible line too. The error opens in a small kit Code Block, with `TestErrorMessage` and `TestErrorStack`. With no children, `TestResults` renders the line with the summary and duration.
 
-**Props:** `TestResults.summary` accepts `passed`, `failed`, `skipped`, `total`, and optional `duration` in milliseconds. `TestSuite` requires `name` and `status`. It accepts the shared disclosure props, including `defaultOpen`, `open`, and `onOpenChange`. `Test` requires `name` and `status`, with optional `duration` in milliseconds. Status values are `passed`, `failed`, `skipped`, and `running`. `TestSuiteStats` accepts optional counts for passed, failed, and skipped tests.
+**Props:**
 
-**Motion:** the summary bar has one segment per outcome (passed, failed, skipped, not run), separated by a 2px gap. Segment widths follow changes on `--spring-smooth`. Suite height uses the same opening and closing springs. Content fades in over `duration.quick` (140 milliseconds) and out over `duration.instant` (80 milliseconds). Chevrons use `--spring-snappy-duration` and `--spring-snappy` (358 milliseconds to rest). Existing test rows do not replay an entrance.
+- `TestResults`: `summary` (`passed`, `failed`, `skipped`, `total` and `duration` in ms).
+- Kit additions on `TestResults`: `isRunning`, `open`, `defaultOpen` and `onOpenChange`. The run starts open when a test failed.
+- The summary reads "Ran 8 tests: 6 passed, 1 failed, 1 skipped". It reads "Running" while `isRunning` is true.
+- `TestResultsProgress` shows a bar and the text "8/8 completed" and "75% passed".
+- `TestSuite`: `name`, `status`, `open`, `defaultOpen` and `onOpenChange`. A suite with status `"failed"` starts open. `TestSuiteName` shows the `name` unless it has children.
+- `TestSuiteStats`: `passed`, `failed` and `skipped`. Without it, the suite line shows its status word.
+- `Test`: `name`, `status` and `duration` in ms. Kit addition: `defaultOpen`. A failed test with an error starts open.
+- Status is `"passed"`, `"failed"`, `"skipped"` or `"running"`.
 
-**Reduced motion:** bar segments, disclosure height, and chevrons update immediately. Short disclosure fades remain.
+**Motion:** The run, each suite and each failing case open and close on the kit Collapsible spring. While a run streams in, new suites and cases appear at once, and the run grows on the same spring. The bar segments grow on the smooth spring. The summary line shimmers only while `isRunning` is true.
 
-**Accessibility:** status includes an icon and a readable label. Suite triggers are named buttons with expanded state. The bar is an image with a text alternative that lists every outcome count. Counts and durations use monospace type. Zero totals remain valid and produce zero progress. Closed suite content is inert.
+**Reduced motion:** The shimmer stops, and chevrons turn at once. Height changes at once, and the bar segments do not animate.
 
-**Changes from upstream:**
+**Accessibility:** Each line is a real button with `aria-expanded`. Every status has an icon and a word: Passed, Failed, Skipped or Running. Only failures use the danger color. Counts, durations and paths are mono with tabular figures. The bar is an image with a label, such as "6 passed, 1 failed, 1 skipped, 0 not run, of 8 tests". Closed content is inert.
 
-- Summary shows all three counts, including zeros, without nested badges or cards.
-- The bar keeps the upstream passed and failed segments, adds skipped and not-run segments, and never hides a failure inside a full bar. The text reports completed tests and the pass percentage.
-- Status colors use semantic tokens. Running status does not use an endless decorative pulse.
-- Error details use a flat diagnostic region. Error message and stack text wrap.
-- A recorded zero duration remains visible.
+**Changes from upstream:** Upstream is a card with badges and an always-open list. The kit renders each level as a Trace line, like Tool. Failures open by default. Added: `isRunning`, `open`, `defaultOpen` and `onOpenChange` on `TestResults`, and `defaultOpen` on `Test`. The error shows in a small Code Block.
 
 ```tsx
 import {
-  TestResults,
-  TestResultsHeader,
-  TestResultsSummary,
-  TestResultsDuration,
-  TestResultsContent,
-  TestResultsProgress,
-  TestSuite,
-  TestSuiteName,
-  TestSuiteContent,
   Test,
+  TestError,
+  TestErrorMessage,
+  TestErrorStack,
+  TestResults,
+  TestResultsContent,
+  TestResultsDuration,
+  TestResultsHeader,
+  TestResultsProgress,
+  TestResultsSummary,
+  TestSuite,
+  TestSuiteContent,
+  TestSuiteName,
+  TestSuiteStats,
 } from "@sift-design/ui/ai/test-results";
 
-<TestResults summary={{ passed: 1, failed: 1, skipped: 0, total: 2, duration: 155 }}>
+<TestResults summary={{ passed: 6, failed: 1, skipped: 1, total: 8, duration: 349 }}>
   <TestResultsHeader>
     <TestResultsSummary />
     <TestResultsDuration />
   </TestResultsHeader>
   <TestResultsContent>
     <TestResultsProgress />
-    <TestSuite name="tests/irrigation.test.ts" status="failed" defaultOpen>
+    <TestSuite name="tests/zone-4-schedule.test.ts" status="failed">
       <TestSuiteName />
+      <TestSuiteStats passed={3} failed={1} />
       <TestSuiteContent>
-        <Test name="waters dry trays" status="passed" duration={42} />
-        <Test name="handles a missing sensor" status="failed" duration={113} />
+        <Test name="closes valve 4 after a rain delay" status="failed" duration={113}>
+          <TestError>
+            <TestErrorMessage>TypeError: Cannot read properties of undefined (reading 'opensAt')</TestErrorMessage>
+            <TestErrorStack>at nextCloseTime (src/irrigation/zone-4-schedule.ts:14:26)</TestErrorStack>
+          </TestError>
+        </Test>
       </TestSuiteContent>
     </TestSuite>
   </TestResultsContent>
 </TestResults>;
 ```
 
-Upstream reference: [AI Elements Test Results](https://elements.ai-sdk.dev/components/test-results).
+Upstream reference: [shadcn/ui AI Elements Test Results](https://ui.shadcn.com/docs/ai-elements/radix/test-results).
 
 ## File tree
 
-**When:** Let a person inspect project files and select a file or folder.
+**When:** Show files by folder, such as the files a change touched. Let the reader open folders and choose a file. Use Commit for a flat list of changed files.
 
-**Structure:** `FileTree` contains `FileTreeFolder` and `FileTreeFile`. Folders contain more folders or files. `FileTreeIcon`, `FileTreeName`, and `FileTreeActions` compose custom file rows.
+**Structure:** `FileTree` is the tree. `FileTreeFolder` is a row that opens to its children, and `FileTreeFile` is a row. Each row is a ghost Button and a tree item. `FileTreeIcon` and `FileTreeName` build a custom row. `FileTreeActions` sit after a file's row, not in it.
 
-**Props:** `expanded` and `defaultExpanded` accept sets of folder paths. `onExpandedChange` receives a new set. `selectedPath` and `onSelect` control selection. Each folder and file needs a unique `path` and a readable `name`. Files accept `icon` or custom children. Give the root an `aria-label` for its contents.
+**Props:**
 
-**Motion:** The kit `Collapsible` measures folder content. Opening height uses `spring.smooth` (280ms visual duration, no bounce). Closing uses `spring.exit` (160ms visual duration, no bounce). Opacity uses `duration.quick` (140ms) on opening and `duration.instant` (80ms) on closing. Chevrons rotate with the CSS `--spring-snappy` curve and its duration. One shared `layoutId` moves the selection highlight with `selectionSpring` (stiffness 700, damping 48, mass 0.6). A separate `LayoutGroup` scopes each tree.
+- `FileTree`: `expanded`, `defaultExpanded` and `onExpandedChange` (a `Set` of folder paths), and `selectedPath` and `onSelect(path)`.
+- `FileTreeFolder`: `path` and `name`. `className` goes on the folder. Other props go on its row.
+- `FileTreeFile`: `path`, `name` and `icon`. Children replace the row content, for example a status icon and a diff size. `FileTreeActions` children render after the row.
+- A click on a folder opens or closes it and calls `onSelect`. Your `onSelect` can choose to select files only.
 
-**Reduced motion:** Folder height and selection update immediately. Chevrons do not animate. Disclosure content keeps short opacity feedback.
+**Motion:** A folder opens on the kit Collapsible spring and closes on the exit spring. Its content fades. The chevron turns on `spring.snappy`. The selection wash moves between rows on `selectionSpring`, under the text of each row it passes. A second click mid-motion turns the motion around from where it is. Rows keep the pressed wash but do not scale.
 
-**Accessibility:** The root uses `tree`; rows use `treeitem`; folder contents use `group`. Rows expose level, selection, and expanded state. One visible row is in the Tab sequence. Up and Down move focus. Right expands a folder or enters its first child. Left collapses a folder or focuses its parent. Home and End focus the first and last visible rows. Enter and Space select without scrolling. Folder chevrons are pointer controls; arrow keys provide the same expansion action. Custom action controls remain keyboard reachable.
+**Reduced motion:** Folders open and close at once. The selection moves without motion, and the chevron turns at once.
 
-**Changes from upstream:**
+**Accessibility:** The tree uses `role="tree"`, rows use `role="treeitem"` with `aria-level`, and folders have `aria-expanded`. Selection uses `aria-selected`. One row is in the Tab order. Up and Down move between visible rows. Right opens a folder or moves into it. Left closes a folder or moves to its parent. Home and End jump. Enter and Space select, and on a folder they also open or close it. The focus ring is inside the row. Closed folders are inert. Give the tree an `aria-label` that names the files, such as "Files changed in commit 3f9c2a7".
 
-- Replaced icons and fixed colors with kit icons and semantic colors.
-- Added measured disclosure motion and a scoped selection highlight.
-- Added arrow keys, Home, End, roving focus, levels, and selected state.
-- Preserved controlled expansion, custom children, row props, and all exports.
+**Changes from upstream:** As upstream, a folder is a Collapsible and each row is a ghost Button with `size="sm"`. The kit row is also the tree item, so a folder's name is only its own name. The folder body uses the kit Collapsible springs but is drawn in the tree. The kit body marks an open body `aria-hidden="false"`, and a tree does not allow that. There is no card, so the tree fits in a panel or a sheet. The selection wash moves between rows.
 
 ```tsx
-import { useState } from "react";
-import { FileTree, FileTreeFolder, FileTreeFile } from "@sift-design/ui/ai/file-tree";
+import { FileTree, FileTreeFile, FileTreeFolder } from "@sift-design/ui/ai/file-tree";
 
-function ProjectFiles() {
-  const [selected, setSelected] = useState("larkspur-app/tasks.ts");
-  return (
-    <FileTree
-      aria-label="Project files"
-      defaultExpanded={new Set(["larkspur-app"])}
-      selectedPath={selected}
-      onSelect={setSelected}
-    >
-      <FileTreeFolder path="larkspur-app" name="larkspur-app">
-        <FileTreeFile path="larkspur-app/tasks.ts" name="tasks.ts" />
-      </FileTreeFolder>
-    </FileTree>
-  );
-}
+<FileTree
+  aria-label="Files changed in commit 3f9c2a7"
+  defaultExpanded={new Set(["src", "src/irrigation"])}
+  selectedPath={selected}
+  onSelect={setSelected}
+>
+  <FileTreeFolder path="src" name="src">
+    <FileTreeFolder path="src/irrigation" name="irrigation">
+      <FileTreeFile path="src/irrigation/valve-timing.ts" name="valve-timing.ts" />
+      <FileTreeFile path="src/irrigation/zone-4-schedule.ts" name="zone-4-schedule.ts" />
+    </FileTreeFolder>
+  </FileTreeFolder>
+</FileTree>;
 ```
 
-Upstream reference: [AI Elements File Tree](https://elements.ai-sdk.dev/components/file-tree).
+Upstream reference: [shadcn/ui AI Elements File Tree](https://ui.shadcn.com/docs/ai-elements/radix/file-tree).
 
 ## Schema display
 
@@ -2001,7 +2124,7 @@ import { SchemaDisplay } from "@sift-design/ui/ai/schema-display";
 />;
 ```
 
-Upstream reference: [AI Elements Schema Display](https://elements.ai-sdk.dev/components/schema-display).
+Upstream reference: [AI SDK Elements Schema Display](https://elements.ai-sdk.dev/components/schema-display). shadcn/ui did not rebuild this element.
 
 ## Environment variables
 
@@ -2061,80 +2184,85 @@ import {
 </EnvironmentVariables>;
 ```
 
-Upstream reference: [AI Elements Environment Variables](https://elements.ai-sdk.dev/components/environment-variables).
+Upstream reference: [AI SDK Elements Environment Variables](https://elements.ai-sdk.dev/components/environment-variables). shadcn/ui did not rebuild this element.
 
 ## Commit
 
-**When:** Show a saved code change with its author, timestamp, and changed files.
+**When:** Show a commit the agent made: its message, hash, author, time, size and changed files. Use File tree to browse the changed files by folder.
 
-**Structure:** `Commit` wraps `CommitHeader` and `CommitContent`. Use `CommitAuthorAvatar`, `CommitInfo`, and `CommitActions` inside the header. Put `CommitMessage`, `CommitHash`, and `CommitMetadata` inside the information group. Metadata can include `CommitAuthor`, `CommitSeparator`, and `CommitTimestamp`. Content contains `CommitFiles` with `CommitFile` rows. Each row contains `CommitFileInfo` and `CommitFileChanges`. File information includes `CommitFilePath`, `CommitFileStatus`, and optional `CommitFileIcon`. Changes contain `CommitFileAdditions` and `CommitFileDeletions`.
+**Structure:** `Commit` is a Trace with one collapsible line. `CommitHeader` is the line. It holds `CommitAuthorAvatar` and `CommitInfo`, with `CommitMessage` and `CommitMetadata`. `CommitActions` sit after the toggle and hold `CommitCopyButton`. `CommitContent` opens below the line. `CommitFiles` lists one `CommitFile` per file: `CommitFileInfo` with `CommitFileStatus`, `CommitFileIcon` and `CommitFilePath`, then `CommitFileChanges` with `CommitFileAdditions` and `CommitFileDeletions`.
 
-**Props:** `Commit` accepts Collapsible props, including `open`, `defaultOpen`, and `onOpenChange`. `CommitHeader` keeps CollapsibleTrigger props. Set `aria-label` to a short commit description. `CommitAuthorAvatar` requires `initials`. `CommitTimestamp` requires a `Date` in `date`; optional `now` sets the reference date. `CommitCopyButton` requires `hash` and accepts `onCopy`, `onError`, and `timeout` (default `2000` milliseconds). `CommitFileStatus.status` accepts `added`, `modified`, `deleted`, or `renamed`. Additions and deletions require `count`; nonpositive counts render nothing. All parts accept `className` and their upstream element props.
+**Props:**
 
-**Motion:** The kit Collapsible measures content height. Opening uses `spring.smooth` (280ms visual duration, no bounce), with a `duration.quick` (140ms) fade. Closing uses `spring.exit` (160ms visual duration, no bounce), with a `duration.instant` (80ms) fade and `leave` easing. The chevron uses the matching CSS spring tokens. The copy icon swaps in place through the shared `CopyStateIcon`: the check pops in on `spring.lively`, the return to the copy icon settles on `spring.snappy`, and the old icon leaves on `spring.exit` with an 80ms fade. Nothing animates on first render. Static content has no entrance animation.
+- `Commit`: `open`, `defaultOpen`, `onOpenChange` and `disabled`.
+- `CommitAuthorAvatar`: `initials`. It takes the place of the commit icon. It is decorative unless it has an `aria-label`.
+- `CommitTimestamp`: `date`, and `now` for fixed examples. It reads "today" or "3 days ago". Children replace the words.
+- `CommitCopyButton`: `hash`, `onCopy`, `onError` and `timeout` (default 2000 ms).
+- `CommitSeparator` defaults to "·".
+- `CommitFileStatus`: `status` (`"added"`, `"modified"`, `"deleted"` or `"renamed"`). It shows an icon and a word: Added, Edited, Deleted or Renamed.
+- `CommitFilePath`: a string path truncates in the folder part first, so the file name stays.
+- `CommitFileAdditions` and `CommitFileDeletions`: `count`. They read "+20" and "−8", and render nothing for 0. Put them in `CommitFileChanges`, in `CommitMetadata` for the total, or next to a file.
 
-**Reduced motion:** Disclosure height changes immediately. Content keeps short fades. The chevron changes state without travel.
+**Motion:** The files open on the kit Collapsible spring and close on the exit spring. The chevron turns on `spring.snappy`. A second click mid-motion turns the motion around from where it is. The copy icon swaps on the kit copy spring.
 
-**Accessibility:** The header uses a real disclosure button with expanded state and a focus ring. The copy action is a sibling, not a nested button. `CommitActions` keeps pointer access and stops event propagation. The copy control has an accessible name and announces confirmation. Closed content is inert and hidden from assistive technology. File statuses use an icon and a full label. Addition and deletion counts have accessible labels. Handle `onError` to provide clipboard failure feedback.
+**Reduced motion:** Height changes at once, and the content fades. The chevron turns at once. The copy icon swaps without scale.
 
-**Changes from upstream:**
+**Accessibility:** The line is a real button with `aria-expanded`, named by the message and its metadata. Hash, path, time and diff sizes are mono with tabular figures. "+20 −8" reads as "20 additions, 8 deletions". File status has an icon and a word, not color. "Commit hash copied" is announced. Closed files are inert.
 
-- Icons use the kit icon set. Colors use semantic theme tokens.
-- The header has a separate button beneath its visual content. This avoids nested interactive controls.
-- File statuses show full words instead of single letters.
-- Relative dates render immediately. Optional `now` supports deterministic examples; the default uses the current date.
-- Copy confirmation has a name, status announcement, and success color. Initials need no remote image.
+**Changes from upstream:** Upstream is a card with a header bar. The kit renders it as a Trace line, as in the shadcn Trace Commit example. The avatar takes the place of the commit icon, and the actions sit outside the toggle. File status is an icon and a word, not a colored letter badge. "Modified" reads "Edited". `asChild` on `Commit` and `CommitHeader` is ignored.
 
 ```tsx
 import {
   Commit,
+  CommitActions,
+  CommitAuthor,
+  CommitAuthorAvatar,
+  CommitContent,
+  CommitCopyButton,
+  CommitFile,
+  CommitFileAdditions,
+  CommitFileChanges,
+  CommitFileDeletions,
+  CommitFileInfo,
+  CommitFilePath,
+  CommitFiles,
+  CommitFileStatus,
+  CommitHash,
   CommitHeader,
   CommitInfo,
   CommitMessage,
-  CommitHash,
-  CommitAuthorAvatar,
   CommitMetadata,
+  CommitSeparator,
   CommitTimestamp,
-  CommitActions,
-  CommitCopyButton,
-  CommitContent,
-  CommitFiles,
-  CommitFile,
-  CommitFileInfo,
-  CommitFilePath,
-  CommitFileStatus,
-  CommitFileChanges,
-  CommitFileAdditions,
-  CommitFileDeletions,
 } from "@sift-design/ui/ai/commit";
 
-const hash = "e4b7a92cd13f6058a947bd21c8d6e0a2f5b31970";
-
-<Commit defaultOpen>
-  <CommitHeader aria-label="Raise the misting threshold on bench 4">
-    <CommitAuthorAvatar initials="JS" aria-label="John Smith" />
+<Commit>
+  <CommitHeader>
+    <CommitAuthorAvatar initials="JS" />
     <CommitInfo>
-      <CommitMessage>Raise the misting threshold on bench 4</CommitMessage>
-      <CommitHash>{hash.slice(0, 7)}</CommitHash>
+      <CommitMessage>Replace zone 4 valve schedule</CommitMessage>
       <CommitMetadata>
-        John Smith
-        <CommitTimestamp date={new Date("2026-11-10T09:42:00Z")} now={new Date("2026-11-10T12:00:00Z")} />
+        <CommitHash>3f9c2a7</CommitHash>
+        <CommitSeparator />
+        <CommitAuthor>John Smith</CommitAuthor>
+        <CommitSeparator />
+        <CommitTimestamp date={committedAt} />
       </CommitMetadata>
     </CommitInfo>
-    <CommitActions aria-label="Commit actions">
-      <CommitCopyButton hash={hash} />
+    <CommitActions>
+      <CommitCopyButton hash="3f9c2a7e81b04d6c95a2f7b13e08d4c61a5b9f20" />
     </CommitActions>
   </CommitHeader>
   <CommitContent>
     <CommitFiles>
       <CommitFile>
         <CommitFileInfo>
-          <CommitFilePath>src/climate/misting.ts</CommitFilePath>
           <CommitFileStatus status="modified" />
+          <CommitFilePath>src/irrigation/zone-4-schedule.ts</CommitFilePath>
         </CommitFileInfo>
         <CommitFileChanges>
-          <CommitFileAdditions count={18} />
-          <CommitFileDeletions count={6} />
+          <CommitFileAdditions count={20} />
+          <CommitFileDeletions count={8} />
         </CommitFileChanges>
       </CommitFile>
     </CommitFiles>
@@ -2142,7 +2270,7 @@ const hash = "e4b7a92cd13f6058a947bd21c8d6e0a2f5b31970";
 </Commit>;
 ```
 
-Upstream reference: [AI Elements Commit](https://elements.ai-sdk.dev/components/commit).
+Upstream reference: [shadcn/ui Trace, commit example](https://ui.shadcn.com/docs/components/radix/trace#commit).
 
 ## Package info
 
@@ -2196,7 +2324,7 @@ import {
 </PackageInfo>;
 ```
 
-Upstream reference: [AI Elements Package Info](https://elements.ai-sdk.dev/components/package-info).
+Upstream reference: [AI SDK Elements Package Info](https://elements.ai-sdk.dev/components/package-info). shadcn/ui did not rebuild this element.
 
 ## Canvas
 
@@ -2284,7 +2412,7 @@ function Workflow() {
 }
 ```
 
-Upstream reference: [AI Elements Canvas](https://elements.ai-sdk.dev/components/canvas).
+Upstream reference: [AI SDK Elements Canvas](https://elements.ai-sdk.dev/components/canvas). shadcn/ui did not rebuild this element.
 
 ## Node
 
@@ -2317,7 +2445,7 @@ import { Node, NodeHeader, NodeTitle, NodeDescription, NodeContent, NodeFooter }
 </Node>;
 ```
 
-Upstream reference: [AI Elements Node](https://elements.ai-sdk.dev/components/node).
+Upstream reference: [AI SDK Elements Node](https://elements.ai-sdk.dev/components/node). shadcn/ui did not rebuild this element.
 
 ## Edge
 
@@ -2343,7 +2471,7 @@ const edges = [{ id: "sensor-check", source: "sensor", target: "check", type: "a
 // Set data.running to false when work stops.
 ```
 
-Upstream reference: [AI Elements Edge](https://elements.ai-sdk.dev/components/edge).
+Upstream reference: [AI SDK Elements Edge](https://elements.ai-sdk.dev/components/edge). shadcn/ui did not rebuild this element.
 
 ## Connection
 
@@ -2370,7 +2498,7 @@ import { Connection } from "@sift-design/ui/ai/connection";
 </div>;
 ```
 
-Upstream reference: [AI Elements Connection](https://elements.ai-sdk.dev/components/connection).
+Upstream reference: [AI SDK Elements Connection](https://elements.ai-sdk.dev/components/connection). shadcn/ui did not rebuild this element.
 
 ## Controls
 
@@ -2399,7 +2527,7 @@ import { Controls } from "@sift-design/ui/ai/controls";
 </div>;
 ```
 
-Upstream reference: [AI Elements Controls](https://elements.ai-sdk.dev/components/controls).
+Upstream reference: [AI SDK Elements Controls](https://elements.ai-sdk.dev/components/controls). shadcn/ui did not rebuild this element.
 
 ## Panel
 
@@ -2431,7 +2559,7 @@ import { Button } from "@sift-design/ui/button";
 </div>;
 ```
 
-Upstream reference: [AI Elements Panel](https://elements.ai-sdk.dev/components/panel).
+Upstream reference: [AI SDK Elements Panel](https://elements.ai-sdk.dev/components/panel). shadcn/ui did not rebuild this element.
 
 ## Toolbar
 
@@ -2460,7 +2588,7 @@ import { Button } from "@sift-design/ui/button";
 </Toolbar>;
 ```
 
-Upstream reference: [AI Elements Toolbar](https://elements.ai-sdk.dev/components/toolbar).
+Upstream reference: [AI SDK Elements Toolbar](https://elements.ai-sdk.dev/components/toolbar). shadcn/ui did not rebuild this element.
 
 ## Audio player
 
@@ -2510,7 +2638,7 @@ import {
 </AudioPlayer>;
 ```
 
-Upstream reference: [AI Elements Audio player](https://elements.ai-sdk.dev/components/audio-player).
+Upstream reference: [AI SDK Elements Audio player](https://elements.ai-sdk.dev/components/audio-player). shadcn/ui did not rebuild this element.
 
 ## Transcription
 
@@ -2549,7 +2677,7 @@ import { Transcription, TranscriptionSegment } from "@sift-design/ui/ai/transcri
 </Transcription>;
 ```
 
-Upstream reference: [AI Elements Transcription](https://elements.ai-sdk.dev/components/transcription).
+Upstream reference: [AI SDK Elements Transcription](https://elements.ai-sdk.dev/components/transcription). shadcn/ui did not rebuild this element.
 
 ## Speech input
 
@@ -2593,7 +2721,7 @@ import { SpeechInput } from "@sift-design/ui/ai/speech-input";
 />;
 ```
 
-Upstream reference: [AI Elements Speech input](https://elements.ai-sdk.dev/components/speech-input).
+Upstream reference: [AI SDK Elements Speech input](https://elements.ai-sdk.dev/components/speech-input). shadcn/ui did not rebuild this element.
 
 ## Mic selector
 
@@ -2659,7 +2787,7 @@ function AudioInput({ devices }: { devices: MediaDeviceInfo[] }) {
 }
 ```
 
-Upstream reference: [AI Elements Mic selector](https://elements.ai-sdk.dev/components/mic-selector).
+Upstream reference: [AI SDK Elements Mic selector](https://elements.ai-sdk.dev/components/mic-selector). shadcn/ui did not rebuild this element.
 
 ## Voice selector
 
@@ -2740,7 +2868,7 @@ function AssistantVoice() {
 }
 ```
 
-Upstream reference: [AI Elements Voice selector](https://elements.ai-sdk.dev/components/voice-selector).
+Upstream reference: [AI SDK Elements Voice selector](https://elements.ai-sdk.dev/components/voice-selector). shadcn/ui did not rebuild this element.
 
 ## Persona
 
@@ -2787,4 +2915,4 @@ import { Persona } from "@sift-design/ui/ai/persona";
 </div>;
 ```
 
-Upstream reference: [AI Elements Persona](https://elements.ai-sdk.dev/components/persona).
+Upstream reference: [AI SDK Elements Persona](https://elements.ai-sdk.dev/components/persona). shadcn/ui did not rebuild this element.

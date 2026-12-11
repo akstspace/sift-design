@@ -6,6 +6,15 @@ const scroll = (name) => async (page) => {
 const add = async (page) => {
   await page.getByRole("button", { name: "Add growing records", exact: true }).click();
 };
+// A click pins the card open. The card is larger than the specimen, so these shots use the window.
+const pin = async (page) => {
+  await page.getByRole("button", { name: "48% context used", exact: true }).click();
+  await page.waitForTimeout(400);
+};
+const open = (name) => async (page) => {
+  await page.getByRole("button", { name, exact: true }).click();
+  await page.waitForTimeout(400);
+};
 export default [
   ...["light", "dark"].flatMap((theme) =>
     ["context", "model-selector", "open-in-chat"].map((name) => ({
@@ -25,25 +34,18 @@ export default [
     prepare: async (page) => {
       await add(page);
       await add(page);
-      await add(page);
     },
   },
-  {
-    name: "ai-context-details",
-    path,
-    prepare: async (page) => {
-      await page.getByRole("button", { name: /Context usage:/ }).click();
-    },
-    fullPage: true,
-  },
+  ...["light", "dark"].map((theme) => ({ name: `ai-context-details-${theme}`, path, theme, prepare: pin })),
+  { name: "ai-model-selector-menu", path, prepare: open("Meadowlark 3") },
+  { name: "ai-model-selector-effort", path, prepare: open("Effort Medium") },
   {
     name: "ai-model-selector-search",
     path,
     prepare: async (page) => {
-      await page.getByRole("button", { name: /Meadowlark 3/ }).click();
-      await page.getByRole("combobox").fill("Quarry");
+      await page.getByRole("button", { name: /^Search all models/ }).click();
+      await page.waitForTimeout(400);
     },
-    fullPage: true,
   },
   {
     name: "ai-open-in-chat-menu",
@@ -59,6 +61,25 @@ export default [
     clip: clip("context"),
     prepare: scroll("context"),
     filmstrip: { frames: [0, 60, 140, 280, 540], trigger: add },
+  },
+  {
+    // The bar and the percentage in the pinned card move on the same spring as the ring.
+    name: "ai-context-card-filmstrip",
+    path,
+    clip: '[data-slot="hover-card-content"]',
+    prepare: pin,
+    filmstrip: { frames: [0, 60, 140, 280, 540], trigger: add },
+  },
+  {
+    name: "ai-model-selector-open",
+    path,
+    prepare: scroll("model-selector"),
+    filmstrip: {
+      frames: [0, 30, 60, 100, 160],
+      trigger: async (page) => {
+        await page.getByRole("button", { name: "Meadowlark 3", exact: true }).click();
+      },
+    },
   },
   {
     name: "ai-context-reduced",

@@ -24,7 +24,7 @@ export function scriptFor(prompt: string, alternative = false): Script {
         "I will check the order quantities and delivery window. I will prepare a draft before requesting approval.",
       input: { order: "HF-1042", include: ["quantities", "delivery"] },
       output: { trays: 40, delivery: "12 November, 09:00–11:00", contact: "Alex Lee" },
-      text: `${alternative ? "Here is a shorter confirmation." : "The order record is ready. Here is the draft."}\n\n**To:** orders@hollins.larkspur.example\n\n**Subject:** Your 40-tray order\n\nHello Alex,\n\nWe confirm your order for **40 trays**. Delivery is scheduled for **12 November, 09:00–11:00**. Please tell us if your delivery instructions change.\n\nJane Doe\nFernbrook Greenhouse\n\nReview the draft before you approve the simulated send.`,
+      text: `${alternative ? "Here is a shorter confirmation." : "The order record is ready. Here is the draft."}\n\n**To:** orders@hollins.larkspur.example\n\n**Subject:** Your 40-tray order\n\nHello Alex,\n\nWe confirm your order for **40 trays**. Delivery is scheduled for **12 November, 09:00–11:00**. Please tell us if your delivery instructions change.\n\nJane Doe\\\nFernbrook Greenhouse\n\nReview the draft before you approve the simulated send.`,
       source: {
         title: "Hollins Florist · HF-1042",
         url: "https://larkspur.example/orders/HF-1042",

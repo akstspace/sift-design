@@ -1,115 +1,19 @@
-/* Code uses the same semantic text roles in light and dark themes. */
-.ai-code-block {
-  --code-foreground: var(--ink);
-  --code-background: transparent;
-  --code-token-keyword: var(--accent);
-  --code-token-constant: var(--accent);
-  --code-token-function: var(--ink);
-  --code-token-parameter: var(--ink);
-  --code-token-string: var(--danger);
-  --code-token-string-expression: var(--danger);
-  --code-token-comment: var(--muted);
-  --code-token-punctuation: var(--muted);
-  --code-token-link: var(--accent);
+/* Tool, Agent and the AI Code Block are built on the kit Trace and Code Block.
+   Disclosure height comes from the kit Collapsible, the chevron from trace.css
+   and token colors from code-block.css. This file keeps the tool-only motion. */
+
+/* A changed word in a tool or agent line fades in while its slot springs to
+   the new width. It never runs inside a shimmering title. */
+[data-slot="tool-reflow"] > [data-fade] {
+  animation: ai-tool-word-in var(--dur-quick) linear;
 }
-.ai-code-scroll {
-  overflow: auto;
-  scrollbar-width: thin;
+@keyframes ai-tool-word-in {
+  from {
+    opacity: 0;
+  }
 }
-.ai-code-scroll:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-.ai-code-scroll pre {
-  margin: 0;
-  padding: 16px;
-  background: transparent;
-  font-size: 12px;
-  line-height: 1.85;
-  tab-size: 2;
-}
-.ai-code-scroll code {
-  font-family: var(--font-mono);
-  font-variant-ligatures: none;
-}
-.ai-code-line-number {
-  display: inline-block;
-  min-width: 2ch;
-  margin-right: 22px;
-  color: var(--muted);
-  text-align: right;
-  user-select: none;
-}
-.ai-code-copy-icon,
-.ai-tool-status-stack {
-  display: inline-grid;
-  align-items: center;
-}
-.ai-code-copy-icon > *,
-.ai-tool-status-stack > * {
-  grid-area: 1 / 1;
-}
-.ai-code-copy-icon {
-  width: 14px;
-  height: 14px;
-}
-.ai-code-copy {
-  min-width: 78px;
-  font-family: var(--font-sans);
-}
-.ai-tool-header {
-  transition: background-color var(--dur-quick) linear;
-}
-.ai-tool-header:hover {
-  background: var(--tint);
-}
-.ai-tool-chevron {
-  transition: transform var(--spring-smooth-duration) var(--spring-smooth);
-}
-.ai-tool-header[data-state="open"] .ai-tool-chevron {
-  transform: rotate(180deg);
-}
-/* Input and output are sections of one card, not nested cards: the JSON sits in a tinted well. */
-.ai-tool-content .ai-code-block {
-  border: 0;
-  border-radius: var(--radius-md, 8px);
-  background: var(--tint);
-}
-.ai-tool-content .ai-code-scroll pre {
-  padding: 10px 12px;
-}
-.ai-tool-content [data-slot="tool-output"] {
-  border-top: 1px solid var(--line);
-}
-/* Compact rows: no card, a 90° chevron, a quiet output well and a running tail. */
-.ai-tool-compact .ai-tool-header[data-state="open"] .ai-tool-chevron {
-  transform: rotate(90deg);
-}
-.ai-tool-compact .ai-tool-content [data-slot="tool-output"] {
-  border-top: 0;
-}
-.ai-tool-compact .ai-code-scroll {
-  max-height: 300px;
-}
-.ai-tool-compact .ai-code-scroll pre {
-  line-height: 1.55;
-}
-.ai-tool-tail {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  overflow: hidden;
-  margin: 0 0 4px 22px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  /* Older lines fade out at the top as new ones arrive. */
-  -webkit-mask-image: linear-gradient(to bottom, transparent, black 45%);
-  mask-image: linear-gradient(to bottom, transparent, black 45%);
-}
+
+/* The spinner turns only while a call runs. */
 .ai-tool-spin {
   animation: ai-tool-spin 700ms linear infinite;
 }
@@ -118,6 +22,8 @@
     transform: rotate(360deg);
   }
 }
+
+/* getStatusBadge: the running badge breathes while the call runs. */
 .ai-tool-running {
   animation: ai-tool-activity 1.8s ease-in-out infinite;
 }
@@ -130,6 +36,47 @@
     opacity: 0.5;
   }
 }
+
+/* ToolTail: the last lines of a running call, lined up with the title. Older
+   lines fade out at the top as new ones arrive. */
+.ai-tool-tail {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  margin: 0 0 4px 24px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 45%);
+  mask-image: linear-gradient(to bottom, transparent, black 45%);
+}
+
+/* The earlier HTML result of highlightCode(code, language, true) numbers its lines with this class. */
+.ai-code-line-number {
+  display: inline-block;
+  min-width: 2ch;
+  margin-right: 22px;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+/* Copy feedback shared by the AI Code Block and Snippet. */
+.ai-code-copy-icon {
+  display: inline-grid;
+  width: 14px;
+  height: 14px;
+  align-items: center;
+}
+.ai-code-copy-icon > * {
+  grid-area: 1 / 1;
+}
+
+/* Snippet */
 .ai-snippet {
   height: 40px;
 }
@@ -142,10 +89,8 @@
 .ai-snippet-copy[data-copy-state="failed"] {
   color: var(--danger);
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .ai-tool-chevron {
-    transition: none;
-  }
   .ai-tool-running,
   .ai-tool-spin {
     animation: none;

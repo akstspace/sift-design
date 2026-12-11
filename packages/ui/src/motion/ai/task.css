@@ -1,22 +1,23 @@
-/* Task, plan and queue use the shared measured Collapsible body. */
-[data-slot="task-trigger"] .ai-task-chevron,
-[data-slot="plan-trigger"] .ai-task-chevron,
-[data-slot="queue-section-trigger"] .ai-task-chevron {
-  transform: rotate(-90deg);
-  transition: transform var(--spring-snappy-duration) var(--spring-snappy);
+/* Plan, task and queue are built on Trace. Trace turns the chevrons, the kit
+   Collapsible moves the heights, and the components move their own rows, so
+   these rules only cover the details below. */
+
+/* One focus of motion: while a plan or a task is open and one of its steps
+   runs, that step shimmers and the header line stays still. Closed, the
+   header shimmers for it. */
+[data-slot="plan"]
+  > :has(> [data-slot="trace-collapsible-content"][data-state="open"] [data-slot="trace-line"][data-status="running"])
+  > [data-slot="plan-header"]
+  [data-slot="trace-title"],
+[data-slot="task"]
+  > :has(> [data-slot="trace-collapsible-content"][data-state="open"] [data-slot="trace-line"][data-status="running"])
+  > [data-slot="trace-collapsible-trigger"]
+  [data-slot="trace-title"] {
+  --shimmer-image: none;
+  --shimmer-text-fill: currentColor;
 }
-[data-slot="task-trigger"][data-state="open"] .ai-task-chevron,
-[data-slot="plan-trigger"][data-state="open"] .ai-task-chevron,
-[data-slot="queue-section-trigger"][data-state="open"] .ai-task-chevron {
-  transform: rotate(0deg);
-}
-[data-slot="queue-item-indicator"],
-[data-slot="queue-item-content"] {
-  transition:
-    color var(--dur-quick) linear,
-    background-color var(--dur-quick) linear,
-    border-color var(--dur-quick) linear;
-}
+
+/* Todo actions show on hover and on keyboard focus, and always on touch screens. */
 [data-slot="queue-item-action"] {
   opacity: 0;
   transition: opacity var(--dur-quick) linear;
@@ -25,18 +26,8 @@
 [data-slot="queue-item"]:focus-within [data-slot="queue-item-action"] {
   opacity: 1;
 }
-.ai-queue-list [data-slot="scroll-area-viewport"] {
-  max-height: inherit;
-}
 @media (hover: none) {
   [data-slot="queue-item-action"] {
     opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="task-trigger"] .ai-task-chevron,
-  [data-slot="plan-trigger"] .ai-task-chevron,
-  [data-slot="queue-section-trigger"] .ai-task-chevron {
-    transition: none;
   }
 }

@@ -1,8 +1,19 @@
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@sift-design/ui/collapsible";
+import { CodeBlock, CodeBlockContent } from "@sift-design/ui/code-block";
+import type { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@sift-design/ui/collapsible";
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@sift-design/ui/trace";
+import { IconCheck, IconCircleDashed, IconCircleDot, IconFlask, IconX } from "@tabler/icons-react";
 import { cn } from "cn";
-import { IconCircleCheck, IconChevronRight, IconCircleDot, IconCircle, IconCircleX } from "@tabler/icons-react";
-import type { ComponentProps, HTMLAttributes } from "react";
-import { createContext, useContext, useMemo } from "react";
+import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
+import { Children, createContext, isValidElement, useContext, useMemo } from "react";
 
 type TestStatus = "passed" | "failed" | "skipped" | "running";
 
@@ -16,6 +27,7 @@ interface TestResultsSummary {
 
 interface TestResultsContextType {
   summary?: TestResultsSummary;
+  isRunning?: boolean;
 }
 
 const TestResultsContext = createContext<TestResultsContextType>({});
@@ -27,13 +39,53 @@ const formatDuration = (ms: number) => {
   return `${(ms / 1000).toFixed(2)}s`;
 };
 
+/** Each outcome has an icon and a word, so status never relies on color. */
+const statusDetails: Record<TestStatus, { icon: typeof IconCheck; label: string }> = {
+  failed: { icon: IconX, label: "Failed" },
+  passed: { icon: IconCheck, label: "Passed" },
+  running: { icon: IconCircleDot, label: "Running" },
+  skipped: { icon: IconCircleDashed, label: "Skipped" },
+};
+
+const lineStatus = (status: TestStatus) =>
+  status === "failed" ? "error" : status === "running" ? "running" : undefined;
+
+/** A count inside a title: mono, with tabular figures. */
+const Count = ({ children }: { children: ReactNode }) => (
+  <span className="font-mono text-[12.5px] tabular-nums">{children}</span>
+);
+
+type OpenProps = {
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+};
+
+/** TraceCollapsible needs `onOpenChange` with `open`. */
+const openProps = ({ open, defaultOpen, onOpenChange }: OpenProps) =>
+  open !== undefined ? { open, onOpenChange: onOpenChange ?? (() => {}) } : { defaultOpen, onOpenChange };
+
 export type TestResultsHeaderProps = HTMLAttributes<HTMLDivElement>;
 
-export const TestResultsHeader = ({ className, children, ...props }: TestResultsHeaderProps) => (
-  <div className={cn("flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3", className)} {...props}>
-    {children}
-  </div>
-);
+/** The summary line that opens the run. It is the run's trigger, so put only text in it. */
+export const TestResultsHeader = ({ className, children, ...props }: TestResultsHeaderProps) => {
+  const { isRunning } = useContext(TestResultsContext);
+  // The run line stays neutral. Only its failed count takes the danger color.
+  return (
+    <TraceCollapsibleTrigger
+      data-slot="test-results-header"
+      className={className}
+      {...(props as HTMLAttributes<HTMLButtonElement>)}
+    >
+      <TraceLine status={isRunning ? "running" : undefined}>
+        <TraceIcon>
+          <IconFlask />
+        </TraceIcon>
+        {children}
+      </TraceLine>
+    </TraceCollapsibleTrigger>
+  );
+};
 
 export type TestResultsDurationProps = HTMLAttributes<HTMLSpanElement>;
 
@@ -45,61 +97,105 @@ export const TestResultsDuration = ({ className, children, ...props }: TestResul
   }
 
   return (
-    <span className={cn("font-mono text-muted-foreground text-[12px]", className)} {...props}>
+    <TraceDescription data-slot="test-results-duration" className={className} {...props}>
       {children ?? formatDuration(summary.duration)}
-    </span>
+    </TraceDescription>
   );
 };
 
 export type TestResultsSummaryProps = HTMLAttributes<HTMLDivElement>;
 
+/** The title: "Ran 7 tests: 5 passed, 1 failed, 1 skipped", or "Running 7 tests: …" while the run lasts. */
 export const TestResultsSummary = ({ className, children, ...props }: TestResultsSummaryProps) => {
-  const { summary } = useContext(TestResultsContext);
+  const { summary, isRunning } = useContext(TestResultsContext);
 
   if (!summary) {
     return null;
   }
 
+  const counts = [
+    <>
+      <Count>{summary.passed}</Count> passed
+    </>,
+    summary.failed > 0 && (
+      <span className="text-destructive">
+        <Count>{summary.failed}</Count> failed
+      </span>
+    ),
+    summary.skipped > 0 && (
+      <>
+        <Count>{summary.skipped}</Count> skipped
+      </>
+    ),
+  ].filter(Boolean);
+
   return (
-    <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2", className)} {...props}>
+    <TraceTitle data-slot="test-results-summary" className={className} {...(props as HTMLAttributes<HTMLSpanElement>)}>
       {children ?? (
         <>
-          {(["passed", "failed", "skipped"] as const).map((status) => (
-            <span key={status} className="inline-flex items-center gap-1.5 font-mono text-[12px] text-foreground">
-              <TestStatusIcon status={status} />
-              {summary[status]} {status}
+          {isRunning ? "Running" : "Ran"} <Count>{summary.total}</Count> {summary.total === 1 ? "test" : "tests"}:{" "}
+          {counts.map((count, index) => (
+            <span key={index}>
+              {index > 0 && ", "}
+              {count}
             </span>
           ))}
         </>
       )}
-    </div>
+    </TraceTitle>
   );
 };
 
 export type TestResultsProps = HTMLAttributes<HTMLDivElement> & {
   summary?: TestResultsSummary;
+  /** Kit addition. Shimmers the summary line while tests still run. Remove it when the run ends. */
+  isRunning?: boolean;
+  /** Kit addition. Controls whether the run is open. */
+  open?: boolean;
+  /** Kit addition. Whether the run starts open. Defaults to open when a test failed. */
+  defaultOpen?: boolean;
+  /** Kit addition. Called when the reader opens or closes the run. */
+  onOpenChange?: (open: boolean) => void;
 };
 
-export const TestResults = ({ summary, className, children, ...props }: TestResultsProps) => {
-  const contextValue = useMemo(() => ({ summary }), [summary]);
+/** A test run as one Trace line. It opens to show the progress and each suite. */
+export const TestResults = ({
+  summary,
+  isRunning = false,
+  open,
+  defaultOpen,
+  onOpenChange,
+  className,
+  children,
+  ...props
+}: TestResultsProps) => {
+  const contextValue = useMemo(() => ({ isRunning, summary }), [isRunning, summary]);
 
   return (
     <TestResultsContext.Provider value={contextValue}>
-      <div className={cn("ai-test-results min-w-0 overflow-hidden rounded-lg border bg-card", className)} {...props}>
-        {children ??
-          (summary && (
-            <TestResultsHeader>
-              <TestResultsSummary />
-              <TestResultsDuration />
-            </TestResultsHeader>
-          ))}
-      </div>
+      <Trace data-slot="test-results" className={cn("not-prose", className)} {...props}>
+        <TraceCollapsible
+          {...openProps({ defaultOpen: defaultOpen ?? (summary?.failed ?? 0) > 0, onOpenChange, open })}
+        >
+          {children ??
+            (summary && (
+              <TestResultsHeader>
+                <TestResultsSummary />
+                <TestResultsDuration />
+              </TestResultsHeader>
+            ))}
+        </TraceCollapsible>
+      </Trace>
     </TestResultsContext.Provider>
   );
 };
 
 export type TestResultsProgressProps = HTMLAttributes<HTMLDivElement>;
 
+/**
+ * One bar with a segment per outcome, so a failure is never hidden inside a full
+ * bar. Segment widths follow new results on the smooth spring.
+ */
 export const TestResultsProgress = ({ className, children, ...props }: TestResultsProgressProps) => {
   const { summary } = useContext(TestResultsContext);
 
@@ -111,14 +207,17 @@ export const TestResultsProgress = ({ className, children, ...props }: TestResul
   const completed = Math.min(total, Math.max(0, summary.passed + summary.failed + summary.skipped));
   const passedPercent = total > 0 ? Math.min(100, Math.max(0, (summary.passed / total) * 100)) : 0;
   const pending = Math.max(0, total - completed);
-  // One bar, one segment per outcome, so a failure is never hidden inside a full green bar.
   const segments = [
     { key: "passed", count: summary.passed, className: "bg-good" },
     { key: "failed", count: summary.failed, className: "bg-danger" },
     { key: "skipped", count: summary.skipped, className: "bg-input" },
   ];
   return (
-    <div className={cn("space-y-2", className)} {...props}>
+    <div
+      data-slot="test-results-progress"
+      className={cn("flex w-full max-w-md flex-col gap-1.5", className)}
+      {...props}
+    >
       {children ?? (
         <>
           <div
@@ -151,15 +250,19 @@ export const TestResultsProgress = ({ className, children, ...props }: TestResul
 
 export type TestResultsContentProps = HTMLAttributes<HTMLDivElement>;
 
+/** The detail of the run: a Trace with the progress and each suite. */
 export const TestResultsContent = ({ className, children, ...props }: TestResultsContentProps) => (
-  <div className={cn("space-y-2 p-4", className)} {...props}>
-    {children}
-  </div>
+  <TraceCollapsibleContent data-slot="test-results-content">
+    <Trace className={className} {...props}>
+      {children}
+    </Trace>
+  </TraceCollapsibleContent>
 );
 
 interface TestSuiteContextType {
   name: string;
   status: TestStatus;
+  stats?: ReactNode;
 }
 
 const TestSuiteContext = createContext<TestSuiteContextType>({
@@ -167,62 +270,68 @@ const TestSuiteContext = createContext<TestSuiteContextType>({
   status: "passed",
 });
 
-const statusStyles: Record<TestStatus, string> = {
-  failed: "text-danger",
-  passed: "text-good",
-  running: "text-foreground",
-  skipped: "text-muted-foreground",
-};
-
-const statusIcons: Record<TestStatus, React.ReactNode> = {
-  failed: <IconCircleX aria-hidden="true" className="size-4" />,
-  passed: <IconCircleCheck aria-hidden="true" className="size-4" />,
-  running: <IconCircleDot aria-hidden="true" className="size-4" />,
-  skipped: <IconCircle aria-hidden="true" className="size-4" />,
-};
-
-const TestStatusIcon = ({ status }: { status: TestStatus }) => (
-  <span className={cn("shrink-0", statusStyles[status])}>{statusIcons[status]}</span>
-);
-
 export type TestSuiteProps = ComponentProps<typeof Collapsible> & {
   name: string;
   status: TestStatus;
 };
 
-export const TestSuite = ({ name, status, className, children, ...props }: TestSuiteProps) => {
-  const contextValue = useMemo(() => ({ name, status }), [name, status]);
+/**
+ * A test file as a collapsible line. It starts open when it has a failure.
+ * A `TestSuiteStats` child moves into the name line, after the path.
+ */
+export const TestSuite = ({
+  name,
+  status,
+  open,
+  defaultOpen,
+  onOpenChange,
+  asChild: _asChild,
+  className,
+  children,
+  ...props
+}: TestSuiteProps) => {
+  const items = Children.toArray(children);
+  const isType = (child: ReactNode, type: unknown) => isValidElement(child) && child.type === type;
+  const hasName = items.some((child) => isType(child, TestSuiteName));
+  const stats = hasName ? items.filter((child) => isType(child, TestSuiteStats)) : [];
+  const rest = items.filter((child) => !stats.includes(child));
+  const contextValue = { name, stats: stats.length > 0 ? stats : undefined, status };
 
   return (
     <TestSuiteContext.Provider value={contextValue}>
-      <Collapsible className={cn("border-b last:border-b-0", className)} {...props}>
-        {children}
-      </Collapsible>
+      <TraceCollapsible
+        data-slot="test-suite"
+        data-status={status}
+        className={className}
+        {...openProps({ defaultOpen: defaultOpen ?? status === "failed", onOpenChange, open })}
+        {...(props as HTMLAttributes<HTMLDivElement>)}
+      >
+        {rest}
+      </TraceCollapsible>
     </TestSuiteContext.Provider>
   );
 };
 
 export type TestSuiteNameProps = ComponentProps<typeof CollapsibleTrigger>;
 
-export const TestSuiteName = ({ className, children, ...props }: TestSuiteNameProps) => {
-  const { name, status } = useContext(TestSuiteContext);
+/**
+ * The suite line: a status icon, the file path in mono, then the counts from
+ * `TestSuiteStats` or, without them, the status word. The path truncates first.
+ */
+export const TestSuiteName = ({ className, children, asChild: _asChild, ...props }: TestSuiteNameProps) => {
+  const { name, status, stats } = useContext(TestSuiteContext);
+  const { icon: Icon, label } = statusDetails[status];
 
   return (
-    <CollapsibleTrigger
-      className={cn(
-        "group flex w-full items-center gap-2 rounded-sm px-1 py-3 text-left hover:bg-tint focus-visible:outline-2 focus-visible:outline-ring",
-        className,
-      )}
-      {...props}
-    >
-      <IconChevronRight
-        aria-hidden="true"
-        className="ai-terminal-chevron size-4 shrink-0 text-muted-foreground group-data-[state=open]:rotate-90"
-      />
-      <TestStatusIcon status={status} />
-      <span className="min-w-0 flex-1 break-all font-mono text-[12px] font-medium">{children ?? name}</span>
-      <span className="text-[12px] text-muted-foreground">{status}</span>
-    </CollapsibleTrigger>
+    <TraceCollapsibleTrigger data-slot="test-suite-name" className={className} {...props}>
+      <TraceLine status={lineStatus(status)}>
+        <TraceIcon>
+          <Icon />
+        </TraceIcon>
+        <TraceTitle className="font-mono text-[12.5px]">{children ?? name}</TraceTitle>
+        {stats ?? <span className="shrink-0 text-[12px]">{label}</span>}
+      </TraceLine>
+    </TraceCollapsibleTrigger>
   );
 };
 
@@ -232,6 +341,7 @@ export type TestSuiteStatsProps = HTMLAttributes<HTMLDivElement> & {
   skipped?: number;
 };
 
+/** Counts with words, in mono. Only the failed count uses the danger color. */
 export const TestSuiteStats = ({
   passed = 0,
   failed = 0,
@@ -239,24 +349,43 @@ export const TestSuiteStats = ({
   className,
   children,
   ...props
-}: TestSuiteStatsProps) => (
-  <div className={cn("ml-auto flex flex-wrap items-center gap-2 font-mono text-[12px]", className)} {...props}>
-    {children ?? (
-      <>
-        {passed > 0 && <span className="text-good">{passed} passed</span>}
-        {failed > 0 && <span className="text-danger">{failed} failed</span>}
-        {skipped > 0 && <span className="text-muted-foreground">{skipped} skipped</span>}
-      </>
-    )}
-  </div>
-);
+}: TestSuiteStatsProps) => {
+  const counts = [
+    passed > 0 && <span key="passed">{passed} passed</span>,
+    failed > 0 && (
+      <span key="failed" className="text-destructive">
+        {failed} failed
+      </span>
+    ),
+    skipped > 0 && <span key="skipped">{skipped} skipped</span>,
+  ].filter(Boolean);
+  return (
+    <span
+      data-slot="test-suite-stats"
+      className={cn(
+        "flex shrink-0 items-center gap-x-1.5 font-mono text-[12px] whitespace-nowrap text-muted-foreground tabular-nums",
+        className,
+      )}
+      {...(props as HTMLAttributes<HTMLSpanElement>)}
+    >
+      {children ??
+        counts.map((count, index) => (
+          <span key={index} className="flex items-center gap-x-1.5">
+            {index > 0 && <span aria-hidden="true">·</span>}
+            {count}
+          </span>
+        ))}
+    </span>
+  );
+};
 
 export type TestSuiteContentProps = ComponentProps<typeof CollapsibleContent>;
 
-export const TestSuiteContent = ({ className, children, ...props }: TestSuiteContentProps) => (
-  <CollapsibleContent className={cn("border-t", className)} {...props}>
-    <div className="divide-y">{children}</div>
-  </CollapsibleContent>
+/** The tests of a suite, as a Trace. */
+export const TestSuiteContent = ({ className, children, asChild: _asChild, ...props }: TestSuiteContentProps) => (
+  <TraceCollapsibleContent data-slot="test-suite-content" {...props}>
+    <Trace className={className}>{children}</Trace>
+  </TraceCollapsibleContent>
 );
 
 interface TestContextType {
@@ -276,9 +405,9 @@ export const TestName = ({ className, children, ...props }: TestNameProps) => {
   const { name } = useContext(TestContext);
 
   return (
-    <span className={cn("min-w-0 flex-1 break-words", className)} {...props}>
+    <TraceTitle data-slot="test-name" className={className} {...props}>
       {children ?? name}
-    </span>
+    </TraceTitle>
   );
 };
 
@@ -292,23 +421,27 @@ export const TestDuration = ({ className, children, ...props }: TestDurationProp
   }
 
   return (
-    <span className={cn("ml-auto shrink-0 font-mono text-muted-foreground text-[12px]", className)} {...props}>
-      {children ?? `${duration}ms`}
-    </span>
+    <TraceDescription data-slot="test-duration" className={className} {...props}>
+      {children ?? formatDuration(duration)}
+    </TraceDescription>
   );
 };
 
 export type TestStatusProps = HTMLAttributes<HTMLSpanElement>;
 
+/** The status icon and its word: "Passed", "Failed", "Skipped" or "Running". */
 export const TestStatus = ({ className, children, ...props }: TestStatusProps) => {
   const { status } = useContext(TestContext);
+  const { icon: Icon, label } = statusDetails[status];
 
   return (
-    <span className={cn("inline-flex shrink-0 items-center gap-1.5", statusStyles[status], className)} {...props}>
+    <span data-slot="test-status" className={cn("flex shrink-0 items-center gap-2", className)} {...props}>
       {children ?? (
         <>
-          {statusIcons[status]}
-          <span className="text-[12px] text-muted-foreground">{status}</span>
+          <TraceIcon>
+            <Icon />
+          </TraceIcon>
+          {label}
         </>
       )}
     </span>
@@ -319,52 +452,79 @@ export type TestProps = HTMLAttributes<HTMLDivElement> & {
   name: string;
   status: TestStatus;
   duration?: number;
+  /** Kit addition. Whether a test with a `TestError` starts open. Defaults to open when it failed. */
+  defaultOpen?: boolean;
 };
 
-export const Test = ({ name, status, duration, className, children, ...props }: TestProps) => {
+/**
+ * One test as a Trace line. A test with a `TestError` child becomes a
+ * collapsible line, and the error opens below it in a small Code Block.
+ */
+export const Test = ({ name, status, duration, defaultOpen, className, children, ...props }: TestProps) => {
   const contextValue = useMemo(() => ({ duration, name, status }), [duration, name, status]);
+  const items = Children.toArray(children);
+  const errors = items.filter((child) => isValidElement(child) && child.type === TestError);
+  const parts = items.filter((child) => !errors.includes(child));
+  const line =
+    parts.length > 0 ? parts : [<TestStatus key="status" />, <TestName key="name" />, <TestDuration key="duration" />];
 
   return (
     <TestContext.Provider value={contextValue}>
-      <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-1 py-3 text-[13px]", className)} {...props}>
-        {children ?? (
-          <>
-            <TestStatus />
-            <TestName />
-            {duration !== undefined && <TestDuration />}
-          </>
-        )}
-      </div>
+      {errors.length > 0 ? (
+        <TraceCollapsible
+          data-slot="test"
+          data-status={status}
+          defaultOpen={defaultOpen ?? status === "failed"}
+          className={className}
+          {...props}
+        >
+          <TraceCollapsibleTrigger>
+            <TraceLine status={lineStatus(status)}>{line}</TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent>{errors}</TraceCollapsibleContent>
+        </TraceCollapsible>
+      ) : (
+        <TraceLine
+          data-slot="test"
+          data-test-status={status}
+          status={lineStatus(status)}
+          className={className}
+          {...(props as HTMLAttributes<HTMLSpanElement>)}
+        >
+          {line}
+        </TraceLine>
+      )}
     </TestContext.Provider>
   );
 };
 
 export type TestErrorProps = HTMLAttributes<HTMLDivElement>;
 
+/** A failure in a small Code Block. Put `TestErrorMessage` and `TestErrorStack` inside. */
 export const TestError = ({ className, children, ...props }: TestErrorProps) => (
-  <div className={cn("mt-2 border-l-2 border-danger bg-tint p-3", className)} {...props}>
-    {children}
-  </div>
+  <CodeBlock size="sm" data-slot="test-error" className={className} {...props}>
+    <CodeBlockContent wrap className="max-h-64">
+      {children}
+    </CodeBlockContent>
+  </CodeBlock>
 );
 
 export type TestErrorMessageProps = HTMLAttributes<HTMLParagraphElement>;
 
 export const TestErrorMessage = ({ className, children, ...props }: TestErrorMessageProps) => (
-  <p className={cn("break-words text-[13px] font-medium text-foreground", className)} {...props}>
+  <span data-slot="test-error-message" className={cn("block text-destructive", className)} {...props}>
     {children}
-  </p>
+  </span>
 );
 
 export type TestErrorStackProps = HTMLAttributes<HTMLPreElement>;
 
 export const TestErrorStack = ({ className, children, ...props }: TestErrorStackProps) => (
-  <pre
-    className={cn(
-      "mt-2 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] text-muted-foreground",
-      className,
-    )}
+  <span
+    data-slot="test-error-stack"
+    className={cn("mt-2 block whitespace-pre-wrap text-muted-foreground", className)}
     {...props}
   >
     {children}
-  </pre>
+  </span>
 );

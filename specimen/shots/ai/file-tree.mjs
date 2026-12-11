@@ -37,7 +37,7 @@ export default [
     filmstrip: {
       frames: [0, 40, 80, 140, 260, 420],
       trigger: async (page) => {
-        await page.locator('[data-slot="file-tree-file"][data-path="larkspur-app/src/api/benches.ts"]').click();
+        await page.locator('[role="treeitem"][data-path="tests/zone-4-schedule.test.ts"]').click();
       },
     },
   },
@@ -49,8 +49,18 @@ export default [
     filmstrip: {
       frames: [0, 40, 80, 140, 260, 420],
       trigger: async (page) => {
-        await page.getByRole("button", { name: "Collapse api", exact: true }).click();
+        await page.locator('[role="treeitem"][data-path="src"]').click();
       },
+    },
+  },
+  {
+    name: "ai-file-tree-keyboard-focus",
+    path,
+    clip: '[data-specimen="file-tree"]',
+    prepare: async (page) => {
+      await at("file-tree")(page);
+      await page.locator('[role="tree"] [role="treeitem"][tabindex="0"]').focus();
+      await page.keyboard.press("ArrowDown");
     },
   },
   {

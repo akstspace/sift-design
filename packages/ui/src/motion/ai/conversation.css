@@ -1,70 +1,71 @@
-/* The jump control stays mounted so a direction change can reverse its transition. */
-[data-slot="conversation-scroll-button-container"] {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  transition:
-    transform var(--spring-snappy-duration) var(--spring-snappy),
-    opacity var(--dur-quick) linear;
-}
-[data-slot="conversation-scroll-button-container"][data-active="false"] {
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(100%) scale(0.95);
-  transition:
-    transform var(--spring-exit-duration) var(--spring-exit),
-    opacity var(--dur-instant) var(--ease-leave);
-}
-.conversation-viewport {
-  scrollbar-width: thin;
-  scrollbar-color: var(--control-line) transparent;
-  scroll-behavior: auto;
-}
-[data-slot="conversation-content"]:focus-visible {
+/* Conversation: the kit Message Scroller supplies following, the jump button and its spring.
+   These rules only add the focus ring of the scrolling thread. */
+.conversation-viewport:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: -3px;
+  outline-offset: -2px;
 }
-[data-slot="conversation-empty-state"] {
-  animation: conversation-empty-fade var(--dur-quick) linear;
+
+/* Suggestions: one row that scrolls sideways. The edge that has more to show fades out over 24px,
+   driven by the scroll position. Without scroll-driven animations, the row shows no fade. */
+@property --suggestions-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
-@keyframes conversation-empty-fade {
+@property --suggestions-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes suggestions-fade-start {
   from {
-    opacity: 0;
+    --suggestions-fade-start: 0px;
   }
   to {
-    opacity: 1;
+    --suggestions-fade-start: 24px;
   }
 }
-[data-slot="suggestion"] {
-  transition:
-    transform var(--spring-press-duration) var(--spring-press),
-    background-color var(--dur-quick) linear,
-    color var(--dur-quick) linear,
-    border-color var(--dur-quick) linear,
-    box-shadow var(--dur-quick) linear;
-}
-[data-slot="suggestion"]:not(:disabled):active {
-  transform: scale(0.97);
-}
-[data-slot="suggestions"] [data-slot="scroll-area-viewport"] {
-  scroll-padding-inline: 4px;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="conversation-scroll-button-container"],
-  [data-slot="conversation-scroll-button-container"][data-active="false"] {
-    transform: none;
-    transition: opacity var(--dur-quick) linear;
+@keyframes suggestions-fade-end {
+  from {
+    --suggestions-fade-end: 24px;
   }
-  [data-slot="conversation-scroll-button-container"][data-active="false"] {
-    transition-duration: var(--dur-instant);
-    transition-timing-function: var(--ease-leave);
+  to {
+    --suggestions-fade-end: 0px;
   }
-  [data-slot="suggestion"],
-  [data-slot="suggestion"]:not(:disabled):active {
-    transform: none;
-    transition:
-      background-color var(--dur-quick) linear,
-      color var(--dur-quick) linear,
-      border-color var(--dur-quick) linear,
-      box-shadow var(--dur-quick) linear;
+}
+[data-slot="suggestions"] {
+  scrollbar-width: none;
+  /* A focused pill scrolls clear of the fade. */
+  scroll-padding-inline: 28px;
+  -webkit-mask-image: linear-gradient(
+    to var(--suggestions-fade-to, right),
+    transparent 0,
+    black var(--suggestions-fade-start),
+    black calc(100% - var(--suggestions-fade-end)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to var(--suggestions-fade-to, right),
+    transparent 0,
+    black var(--suggestions-fade-start),
+    black calc(100% - var(--suggestions-fade-end)),
+    transparent 100%
+  );
+}
+[data-slot="suggestions"]::-webkit-scrollbar {
+  display: none;
+}
+[data-slot="suggestions"]:where([dir="rtl"], [dir="rtl"] *) {
+  --suggestions-fade-to: left;
+}
+@supports (animation-timeline: scroll()) {
+  [data-slot="suggestions"] {
+    animation:
+      suggestions-fade-start linear both,
+      suggestions-fade-end linear both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+    animation-range:
+      0 48px,
+      calc(100% - 48px) 100%;
   }
 }

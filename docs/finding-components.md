@@ -46,7 +46,7 @@ The entries in `components` and `aiElements` have these fields:
 | `usesAi` | The AI elements that this source imports. |
 | `docs` | `file`, `anchor`, and `page`. The page is the site address of the docs section. |
 | `demo` | `live`, the address of the live demo. AI elements also have `group`, the demo group in the `ai` query parameter. The value is `null` when no demo shows the component. |
-| `upstream` | `library`, `version`, `source` (the saved, unchanged upstream file), and `reference` (the upstream docs). For components built on ui-sdk, `library` is `ui-sdk`, and `package`, `requires` and `guide` replace `source`: install the `requires` packages first. The value is `null` for components that Sift Design added. |
+| `upstream` | `library`, `version`, `source` (the saved, unchanged upstream file), and `reference` (the upstream docs). Kit components point to the newest saved shadcn/ui copy (`style`). AI components rebuilt on shadcn/ui AI Elements have `library` `shadcn/ui AI Elements`: `source` is the saved pattern page with its migration notes, and `previous` is the AI SDK Elements file the kit version replaced. The other AI components have `library` `AI SDK Elements`. For components built on ui-sdk, `library` is `ui-sdk`, and `package`, `requires` and `guide` replace `source`: install the `requires` packages first. The value is `null` for components that Sift Design added. |
 | `keywords` | Lowercase words from the name, the title, the family, and the demo group. |
 
 An AI element entry, shortened:
@@ -60,15 +60,17 @@ An AI element entry, shortened:
   "import": "@sift-design/ui/ai/message",
   "source": "packages/ui/src/ai/message.tsx",
   "exports": { "components": ["Message", "MessageContent", "MessageResponse"], "types": ["MessageProps"] },
-  "uses": ["button", "button-group", "tooltip"],
+  "uses": ["bubble", "button", "button-group", "message", "tooltip"],
   "usesAi": ["code-block"],
   "docs": { "file": "packages/ui/docs/ai.md", "anchor": "message", "page": "<site>/components/ai#message" },
   "demo": { "live": "<site>/live/specimen/?section=ai&ai=message", "group": "message" },
   "upstream": {
-    "library": "AI Elements",
-    "version": "1.9.1",
-    "source": "packages/ui/upstream/ai-elements-1.9.1/message.tsx",
-    "reference": "https://elements.ai-sdk.dev/components/message"
+    "library": "shadcn/ui AI Elements",
+    "version": "4.24.1",
+    "base": "radix",
+    "source": "packages/ui/upstream/shadcn-ai-elements-4.24.1/docs/message.mdx",
+    "reference": "https://ui.shadcn.com/docs/ai-elements/radix/message",
+    "previous": { "library": "AI SDK Elements", "source": "packages/ui/upstream/ai-elements-1.9.1/message.tsx" }
   },
   "keywords": ["message", "ai"]
 }

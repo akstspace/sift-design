@@ -1,16 +1,9 @@
-/* Disclosure and selection motion come from the kit primitives. */
+/* Agent and Tool lines move with the kit Trace and Collapsible. These rules serve the Sandbox and JSX preview parts. */
 [data-slot="sandbox-header"] .sandbox-chevron {
   transition: transform var(--spring-exit-duration) var(--spring-exit);
 }
 [data-slot="sandbox-header"][data-state="open"] .sandbox-chevron {
   transform: rotate(180deg);
-  transition-duration: var(--spring-smooth-duration);
-  transition-timing-function: var(--spring-smooth);
-}
-[data-agent-tool] [data-slot="accordion-trigger"] > svg {
-  transition: transform var(--spring-exit-duration) var(--spring-exit);
-}
-[data-agent-tool] [data-slot="accordion-trigger"][data-state="open"] > svg {
   transition-duration: var(--spring-smooth-duration);
   transition-timing-function: var(--spring-smooth);
 }
@@ -27,10 +20,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-slot="sandbox-header"] .sandbox-chevron,
-  [data-slot="sandbox-header"][data-state="open"] .sandbox-chevron,
-  [data-agent-tool] [data-slot="accordion-trigger"] > svg {
-    transform: none;
+  /* The chevron still shows the open state. It turns at once. */
+  [data-slot="sandbox-header"] .sandbox-chevron {
     transition: none;
   }
   .agent-demo-result,

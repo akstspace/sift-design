@@ -108,6 +108,34 @@
     "violations": []
   },
   {
+    "shot": "controls-questionnaire-dark",
+    "violations": []
+  },
+  {
+    "shot": "controls-questionnaire-error",
+    "violations": []
+  },
+  {
+    "shot": "controls-questionnaire-light",
+    "violations": []
+  },
+  {
+    "shot": "controls-questionnaire-mobile",
+    "violations": []
+  },
+  {
+    "shot": "controls-questionnaire-multiple-dark",
+    "violations": []
+  },
+  {
+    "shot": "controls-questionnaire-multiple-light",
+    "violations": []
+  },
+  {
+    "shot": "controls-questionnaire-submitted",
+    "violations": []
+  },
+  {
     "shot": "controls-radio-group-dark",
     "violations": []
   },

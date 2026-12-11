@@ -8,6 +8,26 @@
     "violations": []
   },
   {
+    "shot": "display-code-block-dark",
+    "violations": []
+  },
+  {
+    "shot": "display-code-block-expanded",
+    "violations": []
+  },
+  {
+    "shot": "display-code-block-light",
+    "violations": []
+  },
+  {
+    "shot": "display-code-block-mobile",
+    "violations": []
+  },
+  {
+    "shot": "display-code-block-mobile-dark",
+    "violations": []
+  },
+  {
     "shot": "display-conversation-dark",
     "violations": []
   },
@@ -105,6 +125,14 @@
   },
   {
     "shot": "display-timeline-light",
+    "violations": []
+  },
+  {
+    "shot": "display-trace-dark",
+    "violations": []
+  },
+  {
+    "shot": "display-trace-light",
     "violations": []
   }
 ]

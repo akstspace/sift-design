@@ -119,6 +119,9 @@ async function settle(page) {
 async function clipFor(page, clip) {
   if (!clip) return undefined;
   if (typeof clip !== "string") return clip;
+  // An element below the fold would give a crop of negative height. Bring it into view first;
+  // an element that is already in view does not move.
+  await page.locator(clip).first().scrollIntoViewIfNeeded().catch(() => {});
   const box = await page.locator(clip).first().boundingBox();
   if (!box) throw new Error(`clip selector not found: ${clip}`);
   const pad = 16;
@@ -191,7 +194,15 @@ async function filmstrip(shot) {
   });
   // Pause the page clock before the trigger. Otherwise it keeps pace with real
   // time, and JavaScript animations (springs, chart marks) run ahead of the frames.
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+  // Under load the clock can pass the target before the call lands; read it again and retry.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+      break;
+    } catch (error) {
+      if (attempt >= 4 || !String(error.message).includes("to the past")) throw error;
+    }
+  }
   await trigger(page);
   const images = [];
   let now = 0;
@@ -202,6 +213,8 @@ async function filmstrip(shot) {
     await page.evaluate((t) => {
       for (const a of document.getAnimations()) {
         if (window.__before.has(a)) continue;
+        // Scroll-driven animations (scroll fades) follow the scroll position, not time.
+        if (!(a.timeline instanceof DocumentTimeline)) continue;
         if (!window.__seen.has(a)) window.__seen.set(a, t);
         a.pause();
         a.currentTime = t - window.__seen.get(a);
