@@ -82,7 +82,7 @@ const guides = fs
   .filter((f) => f.endsWith(".md"))
   .sort()
   .map((f) => `docs/${f}`);
-const kitDocs = ["controls", "overlays", "display", "charts", "ai"].map((f) => `packages/ui/docs/${f}.md`);
+const kitDocs = ["controls", "overlays", "display", "charts", "ai", "sift-motion"].map((f) => `packages/ui/docs/${f}.md`);
 const components = fs
   .readdirSync(path.join(root, "packages/ui/src/components"))
   .filter((f) => f.endsWith(".tsx"))
@@ -132,6 +132,7 @@ export const families = [
     dir: "packages/ui/src/components",
   },
   { id: "charts", title: "Charts", doc: "packages/ui/docs/charts.md", dir: "packages/ui/src/components" },
+  { id: "sift-motion", title: "Sift Motion", doc: "packages/ui/docs/sift-motion.md", dir: "packages/ui/src/components" },
   { id: "ai", title: "AI elements", doc: "packages/ui/docs/ai.md", dir: "packages/ui/src/ai" },
 ];
 

@@ -1,0 +1,42 @@
+[
+  {
+    "shot": "sift-motion-agents",
+    "violations": []
+  },
+  {
+    "shot": "sift-motion-completion",
+    "violations": []
+  },
+  {
+    "shot": "sift-motion-generation",
+    "violations": []
+  },
+  {
+    "shot": "sift-motion-loaders",
+    "violations": []
+  },
+  {
+    "shot": "sift-motion-mobile",
+    "violations": []
+  },
+  {
+    "shot": "sift-motion-progress",
+    "violations": []
+  },
+  {
+    "shot": "sift-motion-reduced",
+    "violations": []
+  },
+  {
+    "shot": "sift-motion-skeletons",
+    "violations": []
+  },
+  {
+    "shot": "sift-motion-thinking",
+    "violations": []
+  },
+  {
+    "shot": "sift-motion-voice",
+    "violations": []
+  }
+]

@@ -1,0 +1,114 @@
+.sm-lab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  container-type: inline-size;
+}
+.sm-bench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 235px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.sm-stage {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 360px;
+  gap: 12px;
+  padding: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  h3 {
+    font-weight: 600;
+  }
+  div {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+}
+.sm-settings {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+  border-left: 1px solid var(--line);
+  align-content: center;
+  font-size: 14px;
+  label {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  input {
+    width: 100%;
+    accent-color: var(--accent);
+    height: 26px;
+  }
+  select,
+  input[type="text"] {
+    min-width: 0;
+    background: var(--surface);
+    border: 1px solid var(--control-line);
+    padding: 4px 8px;
+    height: 34px;
+    border-radius: 7px;
+  }
+}
+.sm-strip {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  border-top: 1px solid var(--line);
+  button {
+    display: grid;
+    grid-template-rows: 80px auto;
+    align-items: center;
+    justify-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px 6px 16px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background-color 0.15s;
+    span {
+      max-width: 100%;
+    }
+    &:hover {
+      background: var(--hover);
+    }
+    &[aria-pressed="true"] {
+      background: var(--accent-soft);
+      box-shadow: inset 0 3px var(--accent);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -4px;
+    }
+  }
+}
+@container (max-width:620px) {
+  .sm-bench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sm-settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 16px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    align-items: center;
+  }
+  .sm-stage {
+    min-height: 280px;
+  }
+  .sm-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    button {
+      grid-template-rows: 66px auto;
+      font-size: 12px;
+    }
+  }
+}

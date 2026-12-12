@@ -114,6 +114,17 @@ try {
         );
 
       // The prompt: the copy is the whole text, and each step lights its own sentences.
+      if (width === 390 || width === 1440) {
+        const print = page.locator(".motion-print");
+        await print.getByRole("button", { name: "Pause study" }).click();
+        for (const effect of ["orb", "morph", "constellation"]) {
+          await print.getByRole("button", { name: new RegExp(`^${effect}$`, "i") }).click();
+          assert.equal(await print.locator(`[data-effect=${effect}]`).getAttribute("data-paused"), "true");
+        }
+        await print.getByRole("button", { name: "Ribbon" }).click();
+        await print.getByRole("button", { name: "Play study" }).click();
+        assert.equal(await print.getAttribute("data-still"), "false");
+      }
       const card = page.locator(".landing-prompt");
       const text = await page.locator("#landing-agent-prompt").textContent();
       await card.getByRole("button", { name: "Copy agent prompt", exact: true }).click();
@@ -207,6 +218,7 @@ try {
   page.on("pageerror", (error) => errors.push(`reduced: ${error.message}`));
   await page.goto(url, { waitUntil: "networkidle" });
   await passOver(page);
+  assert.equal(await page.locator(".motion-print").getAttribute("data-still"), "true");
   assert.equal(
     await page.locator("#lab-calm").getAttribute("data-state"),
     "checked",

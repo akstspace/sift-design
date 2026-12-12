@@ -94,5 +94,17 @@
   body { margin: 0; min-width: 320px; background: var(--ground); color: var(--ink); }
   ::selection { background: var(--accent-soft); color: var(--ink); }
   :focus-visible { outline-color: var(--focus-ring); }
+  /* Keep keyboard targets in view, including nested controls in AI and layout components. */
+  :where([data-slot], [data-slot] *) :focus-visible,
+  [data-slot]:focus-visible {
+    scroll-margin-block: 1rem;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+  @media (forced-colors: active) {
+    [data-slot]:focus-visible, [data-slot] :focus-visible {
+      outline: 2px solid Highlight !important;
+    }
+  }
   code, kbd, samp, pre { font-family: var(--font-code); }
 }

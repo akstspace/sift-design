@@ -120,17 +120,18 @@ export function ComponentSheet() {
     <section className="landing-components" id="components" aria-labelledby="components-heading">
       <div className="section-head">
         <Reveal as="h2" id="components-heading">
-          67 components, restyled and moving
+          Try the components
         </Reveal>
         <Reveal delay={0.06}>
           <p className="section-lede">
-            All 61 shadcn/ui components, plus page transitions, a scrolling title, a time picker, and a meter, segmented control and timeline built on ui-sdk. Menus open from
-            their buttons, highlights travel between choices, and every one works in light and dark. These are live; try
-            them.
+            Switch views, open a menu or change a value below. The same colors, type and motion carry through to chat messages, tool calls and streaming responses.
           </p>
           <a className="landing-link" href={at("/components")}>
             Browse all components
             <IconArrowRight aria-hidden size={17} />
+          </a>{" "}
+          <a className="landing-link" href={at("/components/ai")}>
+            AI elements <IconArrowRight aria-hidden size={17} />
           </a>
         </Reveal>
       </div>

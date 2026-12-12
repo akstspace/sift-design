@@ -11,6 +11,7 @@ import { basePrompt, blocks, GITHUB } from "./content";
 import { BlockViewer } from "./Blocks";
 import ThemeSelect from "./ThemeSelect";
 import CommandMenu from "./CommandMenu";
+import { MotionPrint } from "./landing/MotionPrint";
 import { ComponentSheet } from "./landing/ComponentSheet";
 import { ChartBoard } from "./landing/ChartBoard";
 import { SpringLab } from "./landing/SpringLab";
@@ -168,7 +169,7 @@ function LandingBlocks() {
   );
 }
 
-const headline = ["A design reference", "for coding agents"];
+const headline = ["A design system", "for coding agents"];
 
 const steps = [
   {
@@ -190,8 +191,8 @@ const steps = [
     title: "Copies what it needs",
     body: (
       <>
-        Tokens, fonts and components from the <a href={at("/raw/manifest.json")}>file list</a>. Your features, data and
-        navigation stay as they are.
+        Tokens, fonts and components from the <a href={at("/raw/manifest.json")}>file list</a>. Your features, data
+        and navigation stay as they are.
       </>
     ),
   },
@@ -217,8 +218,8 @@ function AgentSection({ prompt }: { prompt: string }) {
           One prompt sets your agent up
         </Reveal>
         <Reveal as="p" className="section-lede" delay={0.05}>
-          Paste it into any coding agent that can read a web page. It points the agent to the reference and says what to
-          do, in order. Point at a step to see the words behind it.
+          Paste it into any coding agent that can read a web page. It points the agent to the reference and says
+          what to do, in order. Point at a step to see the words behind it.
         </Reveal>
         <ol className="agent-steps" onMouseLeave={() => setStep(0)}>
           {steps.map((item, index) => (
@@ -291,9 +292,12 @@ function Stage() {
   const reduced = useReducedMotion();
   return (
     <section className="landing-stage" id="examples" aria-labelledby="examples-heading">
-      <h2 id="examples-heading" className="sr-only">
-        Example screens
-      </h2>
+      <div className="examples-head">
+        <h2 id="examples-heading">Explore the live screens</h2>
+        <a className="landing-link" href={at("/blocks")}>
+          All examples <IconArrowRight aria-hidden size={16} />
+        </a>
+      </div>
       <motion.div
         className="stage-lift"
         initial={reduced ? { opacity: 0 } : { opacity: 0, y: 64, rotateX: 14, scale: 0.94 }}
@@ -311,9 +315,9 @@ function Stage() {
         <LandingBlocks />
       </motion.div>
       <p className="stage-note">
-        Larkspur is a made-up greenhouse app. Borrow the parts that fit; your product keeps its own features.
-        <a href={at("/blocks")}>
-          About the examples
+        These five screens use Larkspur, a fictional greenhouse app. Switch to Code to see how each one works.
+        <a href="#agent">
+          How the prompt works
           <IconArrowRight aria-hidden size={15} />
         </a>
       </p>
@@ -334,11 +338,12 @@ export default function Landing() {
           <span>Sift Design</span>
         </a>
         <nav aria-label="Website">
+          <a href="#examples">Examples</a>
           <a href="#components">Components</a>
           <a href="#charts">Charts</a>
           <a href="#motion">Motion</a>
           <a href="#palette">Palette</a>
-          <a href={at("/overview")}>Documentation</a>
+          <a href={at("/overview")}>Docs</a>
         </nav>
         <div className="landing-header-actions">
           <CommandMenu />
@@ -352,38 +357,44 @@ export default function Landing() {
       </header>
       <main>
         <section className="landing-hero" aria-labelledby="landing-heading">
-          <h1 id="landing-heading" data-page-heading tabIndex={-1}>
-            {headline.map((line, row) => (
-              <span className="hero-line" key={line}>
-                {line.split(" ").map((word, index) => (
-                  <Rise key={word} order={row * 3 + index} className="hero-word">
-                    {word}
-                  </Rise>
-                ))}
-              </span>
-            ))}
-          </h1>
-          <div className="hero-aside">
-            <Rise order={6} className="hero-lede">
-              Tokens, guides, 67 animated components, 70 charts and five example screens. Your agent reads
-              them, then builds your product in this style with your own features and data.
-            </Rise>
-            <Rise order={7} className="hero-actions">
-              <CopyButton
-                text={prompt}
-                label="Copy agent prompt"
-                variant="default"
-                size="lg"
-                className="hero-primary"
-              />
-              <Button variant="outline" size="lg" asChild>
-                <a href="#agent">
-                  What the prompt does
-                  <IconArrowRight aria-hidden />
-                </a>
-              </Button>
-            </Rise>
+          <div className="hero-copy">
+            <h1 id="landing-heading" aria-label={headline.join(" ")} data-page-heading tabIndex={-1}>
+              {headline.map((line, row) => (
+                <span className="hero-line" key={line}>
+                  {line.split(" ").map((word, index) => (
+                    <Rise key={word} order={row * 3 + index} className="hero-word">
+                      {word}
+                    </Rise>
+                  ))}
+                </span>
+              ))}
+            </h1>
+            <div className="hero-aside">
+              <Rise order={6} className="hero-lede">
+                Give your agent the React components, colors and motion behind Sift. One prompt points it to the
+                source files and shows it how to use them in your product.
+              </Rise>
+              <Rise order={7} className="hero-actions">
+                <CopyButton
+                  text={prompt}
+                  label="Copy agent prompt"
+                  variant="default"
+                  size="lg"
+                  className="hero-primary"
+                />
+                <Button variant="outline" size="lg" asChild>
+                  <a href={at("/components")}>
+                    Components
+                    <IconArrowRight aria-hidden />
+                  </a>
+                </Button>
+              </Rise>
+            </div>
+            <a className="landing-link" href="#agent">
+              Read the prompt <IconArrowRight aria-hidden size={16} />
+            </a>
           </div>
+          <MotionPrint />
         </section>
         <Stage />
         <AgentSection prompt={prompt} />
@@ -400,7 +411,13 @@ export default function Landing() {
             Copy the prompt, paste it into your agent, and keep building your own product.
           </Reveal>
           <Reveal className="close-actions" delay={0.22}>
-            <CopyButton text={prompt} label="Copy agent prompt" variant="default" size="lg" className="close-primary" />
+            <CopyButton
+              text={prompt}
+              label="Copy agent prompt"
+              variant="default"
+              size="lg"
+              className="close-primary"
+            />
             <Button variant="ghost" size="lg" asChild className="close-secondary">
               <a href={GITHUB} target="_blank" rel="noreferrer">
                 <IconBrandGithub aria-hidden />

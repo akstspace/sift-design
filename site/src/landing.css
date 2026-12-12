@@ -44,6 +44,7 @@
   align-items: center;
   gap: 10px;
   margin-right: auto;
+  white-space: nowrap;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -131,11 +132,15 @@
 
 /* Hero */
 .landing main > .landing-hero {
-  padding-block: clamp(32px, 5vw, 80px) clamp(36px, 3.5vw, 48px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr);
+  gap: 3vw;
+  align-items: center;
+  padding-block: clamp(40px, 4vw, 64px) clamp(48px, 5vw, 80px);
 }
 .landing-hero h1 {
-  letter-spacing: -0.05em;
-  font-size: clamp(44px, 5.6vw, 84px);
+  letter-spacing: -0.04em;
+  font-size: min(6vw, 86px);
   font-weight: 600;
   line-height: 0.96;
 }
@@ -151,10 +156,8 @@
   margin-right: 0;
 }
 .hero-aside {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 24px var(--landing-column-gap);
-  margin-top: clamp(28px, 3.4vw, 48px);
+  gap: 28px;
+  margin-top: 30px;
   display: grid;
 }
 .hero-lede {
@@ -174,6 +177,100 @@
   height: 46px;
   padding-inline: 20px;
   font-weight: 600;
+}
+
+.motion-print {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  color: var(--accent);
+}
+.print-art {
+  display: grid;
+  place-items: center;
+  height: clamp(260px, 25vw, 360px);
+  width: 100%;
+}
+.print-art [data-slot="sift-motion"] {
+  max-width: min(100%, 28vw);
+}
+.print-ribbon {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+}
+.print-picker,
+.motion-print figcaption,
+.motion-print a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 550;
+}
+.motion-print figcaption {
+  flex-direction: column;
+  gap: 14px;
+}
+.motion-print a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.print-picker {
+  color: var(--muted);
+  gap: 2px;
+}
+.print-picker button:not([data-slot]) {
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: background-color var(--dur-quick) var(--ease-settle);
+}
+.print-picker button:hover {
+  background: var(--tint);
+}
+.print-picker button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .print-ribbon path {
+    stroke-dasharray: 95 5;
+    animation: sift-thread 6s linear infinite;
+  }
+  .motion-print[data-still="true"] .print-ribbon path {
+    animation-play-state: paused;
+  }
+  .print-art {
+    animation: sift-ink var(--dur-quick) ease-out;
+  }
+}
+@keyframes sift-thread {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@keyframes sift-ink {
+  from {
+    opacity: 0.35;
+  }
+}
+.examples-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding-block: 32px 24px;
+  border-top: 1px solid var(--line);
+}
+.examples-head .landing-link {
+  margin: 0;
+}
+.landing-components .landing-link + .landing-link {
+  margin-left: 18px;
 }
 
 /* Live examples on a slate pedestal */
@@ -1073,8 +1170,18 @@
     align-items: start;
     gap: 20px;
   }
-  .hero-aside {
-    grid-template-columns: minmax(0, 1fr);
+  .landing-header {
+    gap: 8px;
+  }
+  .landing-header > nav { gap: 1px; }
+  .landing-header > nav a {
+    padding-inline: 5px;
+  }
+  .print-picker button:not([data-slot]) {
+    padding-inline: 5px;
+  }
+  .hero-actions [data-slot="button"] {
+    padding-inline: 12px;
   }
   .landing-prompt {
     position: static;
@@ -1120,11 +1227,48 @@
     gap: 12px;
     min-height: 64px;
   }
+  .landing-header {
+    flex-wrap: wrap;
+  }
+  .landing-header-actions { gap: 2px; }
+  .landing-header > nav a[href="#components"] { display: none; }
   .landing-header > nav {
-    display: none;
+    order: 1;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    border-block: 1px solid var(--line);
+  }
+  .landing-header > nav a {
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+  .landing main > .landing-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding-block: 24px 40px;
   }
   .landing-hero h1 {
-    font-size: clamp(38px, 11vw, 52px);
+    font-size: min(10.3vw, 62px);
+  }
+  .hero-aside {
+    margin-top: 20px;
+    gap: 20px;
+  }
+  .hero-lede {
+    font-size: 16px;
+  }
+  .print-art {
+    height: 210px;
+  }
+  .print-art [data-slot="sift-motion"] {
+    max-width: 210px;
+  }
+  .motion-print {
+    gap: 12px;
+  }
+  .print-picker {
+    font-size: 12px;
   }
   .hero-actions [data-slot="button"] {
     flex: 1 1 auto;

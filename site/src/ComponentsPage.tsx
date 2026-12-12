@@ -9,6 +9,7 @@ import { at } from "./base";
 const Controls = lazy(() => import("../../specimen/src/sections/Controls"));
 const Overlays = lazy(() => import("../../specimen/src/sections/Overlays"));
 const Display = lazy(() => import("../../specimen/src/sections/Display"));
+const MotionLab = lazy(() => import("../../specimen/src/sections/MotionLab"));
 const AI = lazy(() => import("../../specimen/src/sections/AI"));
 const families = [
   { name: "controls", title: "Controls", description: "Buttons, text fields, checkboxes, pickers, and forms." },
@@ -27,10 +28,11 @@ const families = [
     title: "AI elements",
     description: "Chat, reasoning, tool calls, code output, workflow canvases, and voice.",
   },
+  { name: "sift-motion", title: "Sift Motion", description: "Original Sift loaders, progress indicators and AI activity cues." },
 ];
 export default function ComponentsPage({ family = "controls" }: { family?: string }) {
   const Section =
-    family === "ai"
+    family === "sift-motion" ? MotionLab : family === "ai"
       ? AI
       : family === "display"
         ? Display

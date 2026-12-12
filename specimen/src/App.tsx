@@ -7,12 +7,15 @@ import Display from "./sections/Display";
 import AI from "./sections/AI";
 import Charts from "./sections/Charts";
 
+import MotionLab from './sections/MotionLab';
+
 const sections = [
   { id: "controls", label: "Controls", Section: Controls },
   { id: "overlays", label: "Overlays and menus", Section: Overlays },
   { id: "display", label: "Display and layout", Section: Display },
   { id: "charts", label: "Charts", Section: Charts },
   { id: "ai", label: "AI elements", Section: AI },
+  { id: "sift-motion", label: "Sift Motion", Section: MotionLab },
 ];
 
 // `?section=overlays` shows one family alone, which keeps screenshots focused.
